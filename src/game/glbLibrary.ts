@@ -28,11 +28,20 @@ export class GlbLibrary {
         );
       });
 
+    const optionalOne = async (name: string, label: string): Promise<THREE.Object3D> => {
+      try {
+        return await one(name, label);
+      } catch {
+        onProgress?.(label);
+        return new THREE.Group();
+      }
+    };
+
     const [tower, props, arch, fleet] = await Promise.all([
-      one('google_shibuya_tower', 'Loading Google Tokyo...'),
-      one('shibuya_props', 'Loading Shibuya transit...'),
-      one('shibuya_arch', 'Loading Shibuya skyline...'),
-      one('tokyo_fleet', 'Loading Tokyo street fleet...'),
+      optionalOne('google_shibuya_tower', 'Preparando hitos de Asunción...'),
+      one('shibuya_props', 'Cargando señalización y portales...'),
+      one('shibuya_arch', 'Cargando viaducto de la Costanera...'),
+      one('tokyo_fleet', 'Cargando tránsito de Asunción...'),
     ]);
     lib.googleTower = tower;
     lib.props = props;

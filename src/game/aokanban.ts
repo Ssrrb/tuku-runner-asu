@@ -48,15 +48,15 @@ export class AoKanbanFace {
     roundRect(r, 36, 36, 952, 440, 20);
     r.stroke();
 
-    const d = String(sign.mainJa ?? '渋谷').trim();
-    const f = String(sign.mainEn ?? 'SHIBUYA').trim().toUpperCase();
+    const d = String(sign.mainJa ?? 'ASUNCIÓN').trim();
+    const f = String(sign.mainEn ?? 'CENTRO HISTÓRICO').trim().toUpperCase();
     const p = sign.routeShield ? String(sign.routeShield).trim() : '';
     if (p) AoKanbanFace.shield(r, p, 132, 132, 92);
 
     const m = p ? 216 : 64;
     const hw = t - m - 64;
     const g = p ? m + hw * 0.46 : t * 0.5;
-    drawText(r, d, g, 114, d.length >= 9 ? 66 : d.length >= 6 ? 78 : 92, 900, '#FFFFFF', hw, 0.5);
+    drawText(r, d, g, 114, d.length >= 12 ? 56 : d.length >= 8 ? 68 : 84, 900, '#FFFFFF', hw, 0.5);
     drawText(
       r,
       f,
@@ -91,18 +91,15 @@ export class AoKanbanFace {
         n = n.slice(1).trim();
       }
       let u: string | null = null;
-      if (n.includes('[305]')) {
-        u = '305';
-        n = n.replaceAll('[305]', '').trim();
-      } else if (n.includes('[246]')) {
-        u = '246';
-        n = n.replaceAll('[246]', '').trim();
-      } else if (n.includes('首都高3号') || n.includes('No. 3')) {
-        u = '3';
+      for (const code of ['PY01', 'PY02', 'COST', 'M4', 'CENTRO', '305', '246']) {
+        if (n.includes(`[${code}]`)) {
+          u = code;
+          n = n.replaceAll(`[${code}]`, '').trim();
+          break;
+        }
       }
-      const li = n.search(/[A-Za-z]/);
-      const ja = li > 0 ? n.slice(0, li).trim() : n;
-      const en = li > 0 ? n.slice(li).trim() : '';
+      const ja = n;
+      const en = '';
       r.fillStyle = 'rgba(255,255,255,0.08)';
       roundRect(r, 58, y - 38, 908, 76, 12);
       r.fill();
@@ -143,7 +140,7 @@ export class AoKanbanFace {
     let textCol = '#FFFFFF';
     let strokeWidth = Math.max(2.5, i * 0.08);
     let fs0 = i * 0.5;
-    if (a === '305') {
+    if (a === '305' || a === 'M4') {
       const t = i * 0.62;
       const n = i * 0.5;
       c.moveTo(-t * 0.56, -n);
@@ -153,26 +150,26 @@ export class AoKanbanFace {
       c.lineTo(-t * 0.56, n);
       c.lineTo(-t, 0);
       c.closePath();
-      fill = '#F59E0B';
-      textCol = '#0B1220';
+      fill = a === 'M4' ? '#FF4F00' : '#F59E0B';
+      textCol = a === 'M4' ? '#FFFFFF' : '#0B1220';
       fs0 = i * 0.44;
-    } else if (a === '246') {
-      const t = i * 0.54;
+    } else if (a === '246' || a === 'PY01' || a === 'PY02') {
+      const t = i * 0.58;
       c.moveTo(-t * 0.88, -t * 0.58);
       c.quadraticCurveTo(0, -t * 0.96, t * 0.88, -t * 0.58);
       c.quadraticCurveTo(t * 1.02, t * 0.25, 0, t * 0.96);
       c.quadraticCurveTo(-t * 1.02, t * 0.25, -t * 0.88, -t * 0.58);
       c.closePath();
-      fill = '#003C82';
+      fill = a === 'PY02' ? '#047857' : '#003C82';
       strokeWidth = Math.max(2.5, i * 0.085);
-      fs0 = i * 0.4;
-    } else if (a === 'LOOP') {
-      const t = i * 0.72;
+      fs0 = i * 0.34;
+    } else if (a === 'LOOP' || a === 'COST' || a === 'CENTRO') {
+      const t = i * 0.74;
       const n = i * 0.44;
       roundRect(c, -t, -n, t * 2, n * 2, n);
-      fill = '#16A34A';
+      fill = a === 'COST' ? '#0284C7' : a === 'CENTRO' ? '#D52B1E' : '#16A34A';
       strokeWidth = Math.max(2.5, i * 0.075);
-      fs0 = i * 0.36;
+      fs0 = a === 'CENTRO' ? i * 0.26 : i * 0.34;
     } else {
       const t = i * 0.46;
       roundRect(c, -t, -t, t * 2, t * 2, i * 0.14);
@@ -188,7 +185,7 @@ export class AoKanbanFace {
     c.fillStyle = textCol;
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText(a, 0, a === '246' ? -i * 0.04 : 0);
+    c.fillText(a, 0, a === '246' || a === 'PY01' || a === 'PY02' ? -i * 0.04 : 0);
     c.restore();
   }
 }

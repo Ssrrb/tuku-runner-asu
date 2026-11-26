@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { DemoGradePipeline, probeSoftwareGl } from './game/demoGrade';
+import { OsmSourceMode } from './game/asuncionRoute';
 import { AppPhase, GameState, PhotoPreset } from './game/gameState';
 import { ShibuyaSceneController } from './game/shibuyaSceneController';
 import { SoundFx } from './game/soundFx';
@@ -23,6 +24,7 @@ export function App() {
   );
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const pipelineRef = useRef<DemoGradePipeline | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const isSoftwareGlRef = useRef(false);
@@ -66,6 +68,15 @@ export function App() {
     if (state.photoMode) soundFx.play('photo_shutter');
   }, [controller, soundFx, state]);
 
+  const handleSwitchOsm = useCallback(
+    (mode: OsmSourceMode, forceRefresh = false) => {
+      const renderer = rendererRef.current;
+      if (!renderer) return;
+      void controller.switchOsmSource(mode, renderer, isSoftwareGlRef.current, forceRefresh);
+    },
+    [controller],
+  );
+
   // WebGL renderer, Three.js scene initialization, and animation loop
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -80,6 +91,7 @@ export function App() {
       powerPreference: 'high-performance',
       alpha: false,
     });
+    rendererRef.current = renderer;
     const gl = renderer.getContext();
     const isSoftwareGl = probeSoftwareGl(gl);
     isSoftwareGlRef.current = isSoftwareGl;
@@ -91,7 +103,7 @@ export function App() {
     const h = canvas.clientHeight || window.innerHeight;
     renderer.setSize(w, h, false);
 
-    const camera = new THREE.PerspectiveCamera(54, w / Math.max(1, h), 0.25, 2000);
+    const camera = new THREE.PerspectiveCamera(54, w / Math.max(1, h), 0.25, 5000);
     cameraRef.current = camera;
 
     const pipeline = new DemoGradePipeline(renderer, controller.scene, camera, isSoftwareGl);
@@ -106,7 +118,7 @@ export function App() {
     ro.observe(canvas);
 
     void controller.initialize(renderer, isSoftwareGl).catch((err) => {
-      console.error('Failed to initialize Shibuya scene:', err);
+      console.error('Failed to initialize Asunción scene:', err);
     });
 
     const runDebugHooks = () => {
@@ -269,6 +281,7 @@ export function App() {
       controller.dispose();
       soundFx.dispose();
       renderer.dispose();
+      rendererRef.current = null;
     };
   }, [controller, soundFx, state, demo, params]);
 
@@ -398,7 +411,16 @@ export function App() {
       )}
 
       {isTitle && (
-        <MapsTitleCard onPlay={handlePlay} demo={demo} compact={compactTitle} />
+        <MapsTitleCard
+          onPlay={handlePlay}
+          demo={demo}
+          compact={compactTitle}
+          osmMode={state.osmMode}
+          osmSyncing={state.osmSyncing}
+          osmBuildingCount={state.osmBuildingCount}
+          osmError={state.osmError}
+          onSwitchOsm={handleSwitchOsm}
+        />
       )}
 
       {state.isGameplay && controller.initialized && (

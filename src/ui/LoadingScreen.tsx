@@ -24,8 +24,8 @@ export function LoadingScreen({ progress, label }: LoadingScreenProps) {
             </h1>
           </div>
 
-          <p className="font-ui mt-2.5 text-[14px] font-medium leading-[1.2] text-[#94A3B8]">
-            Shibuya Crossing → Google Tokyo
+          <p className="font-ui mt-2.5 text-center text-[13.5px] font-medium leading-[1.25] text-[#94A3B8]">
+            Panteón de los Héroes → Palacio → Costanera → Mercado 4
           </p>
 
           <div className="mt-5 h-1.5 w-full overflow-hidden rounded-full bg-[#94A3B8]/[0.18]">

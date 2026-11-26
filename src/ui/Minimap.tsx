@@ -14,9 +14,11 @@ interface MinimapLabel {
 }
 
 interface MinimapData {
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   roads: XZ[][];
   rails: XZ[][];
   river: XZ[][];
+  waterPolygons: XZ[][];
   buildings: XZ[][];
   googleHero: XZ[] | null;
   parks: XZ[][];
@@ -59,9 +61,16 @@ function getMinimapData(level: ShibuyaLevel): MinimapData {
   const roads = uvLines(level.minimap.roads);
   const rails = uvLines(level.minimap.rails);
   let river = uvLines(level.minimap.river);
-  if (river.length === 0) {
-    river = [ShibuyaLevel.pts((level.meta.shibuyaRiver as any)?.points)];
+  if (river.length === 0 && (level.meta.shibuyaRiver as any)?.points) {
+    river = [ShibuyaLevel.pts((level.meta.shibuyaRiver as any).points)];
   }
+  const rawWaters =
+    (level.minimap.waterPolygons as any[] | undefined) ??
+    (level.overview.waterPolygons as any[] | undefined) ??
+    [];
+  const waterPolygons: XZ[][] = rawWaters
+    .map((w) => ShibuyaLevel.pts(Array.isArray(w) ? w : w?.points))
+    .filter((pts) => pts.length >= 3);
 
   const buildings: XZ[][] = [];
   let googleHero: XZ[] | null = null;
@@ -95,18 +104,16 @@ function getMinimapData(level: ShibuyaLevel): MinimapData {
   });
 
   const priority: Record<string, number> = {
-    lm_google: 0,
-    lm_scramble: 1,
-    pk_miyashita: 2,
-    tr_yamanote: 3,
-    st_meiji: 4,
-    st_jingu: 5,
-    expy_shuto3: 6,
-    st_inokashira: 7,
-    wt_river: 8,
-    st_tamagawa: 9,
-    st_dogenzaka: 10,
-    tr_shibuya_sta: 11,
+    lm_mercado4: 0,
+    lm_panteon: 1,
+    lm_palacio: 2,
+    pk_bicentenario: 3,
+    st_costanera: 4,
+    wt_bahia: 5,
+    st_peru: 6,
+    st_pettirossi: 7,
+    st_palma: 8,
+    pk_uruguaya: 9,
   };
 
   const src =
@@ -116,10 +123,10 @@ function getMinimapData(level: ShibuyaLevel): MinimapData {
   for (const e of src) {
     const id = String(e.id ?? e.shortLabel ?? e.label);
     if (!(id in priority)) continue;
-    const isGoogle = id === 'lm_google';
+    const isGoal = id === 'lm_mercado4';
     labels.push({
       id,
-      text: isGoogle ? 'STREAM' : String(e.shortLabel ?? e.label).toUpperCase(),
+      text: isGoal ? 'MERCADO 4' : String(e.shortLabel ?? e.label).toUpperCase(),
       kind: String(e.kind ?? 'landmark'),
       x: Number(e.x),
       z: Number(e.z),
@@ -129,9 +136,11 @@ function getMinimapData(level: ShibuyaLevel): MinimapData {
   labels.sort((a, b) => priority[a.id] - priority[b.id]);
 
   const built: MinimapData = {
+    bounds: { minX, maxX, minZ, maxZ },
     roads,
     rails,
     river,
+    waterPolygons,
     buildings,
     googleHero,
     parks,
@@ -241,19 +250,20 @@ export function MinimapPill({
     const hx = heroShown ? state.heroX : finale ? beacon.x : data.start.x;
     const hz = heroShown ? state.heroZ : finale ? beacon.z : data.start.z;
     const heading = heroShown ? state.heroHeading : finale ? data.finalBeaconYaw : data.startHeading;
-    const zoom = finale ? 0.185 : skyDrop ? 0.28 + 0.05 * eased : 0.33;
+    const zoom = finale ? 0.16 : skyDrop ? 0.20 + 0.08 * eased : 0.27;
+    const { minX, maxX, minZ, maxZ } = data.bounds;
 
     let tx: number;
     let tz: number;
     if (finale) {
-      tx = 138;
-      tz = 68;
+      tx = beacon.x;
+      tz = beacon.z;
     } else {
-      tx = Math.max(-28, Math.min(225, hx * 0.62 + 31.16));
-      tz = Math.max(-145, Math.min(218, hz + Math.cos(heading) * 34));
+      tx = Math.max(minX + 160, Math.min(maxX - 160, hx + Math.sin(heading) * 38));
+      tz = Math.max(minZ + 120, Math.min(maxZ - 120, hz + Math.cos(heading) * 38));
     }
 
-    if (cam.cx == null || cam.cz == null || Math.hypot(tx - cam.cx, tz - cam.cz) > 70) {
+    if (cam.cx == null || cam.cz == null || Math.hypot(tx - cam.cx, tz - cam.cz) > 120) {
       cam.cx = tx;
       cam.cz = tz;
     } else {
@@ -284,21 +294,33 @@ export function MinimapPill({
     ctx.fillStyle = Ui.surfaceMaps;
     ctx.fillRect(0, 0, W, H);
 
+    // Water Polygons (Bahía de Asunción)
+    if (data.waterPolygons.length > 0) {
+      traceLines(data.waterPolygons, true);
+      ctx.fillStyle = '#152F54';
+      ctx.fill();
+      ctx.strokeStyle = '#294D7A';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+
     // Grid
     ctx.strokeStyle = 'rgba(138, 180, 248, 0.045)';
     ctx.lineWidth = 0.75;
     ctx.lineCap = 'butt';
     ctx.beginPath();
-    for (let e = -200; e <= 350; e += 50) {
+    const gXStart = Math.floor(minX / 100) * 100;
+    for (let e = gXStart; e <= maxX; e += 100) {
       const n = tX(e);
-      if (n >= -2 && n <= 246) {
+      if (n >= -2 && n <= W + 2) {
         ctx.moveTo(n, 0);
         ctx.lineTo(n, H);
       }
     }
-    for (let e = -250; e <= 350; e += 50) {
+    const gZStart = Math.floor(minZ / 100) * 100;
+    for (let e = gZStart; e <= maxZ; e += 100) {
       const n = tZ(e);
-      if (n >= -2 && n <= 138) {
+      if (n >= -2 && n <= H + 2) {
         ctx.moveTo(0, n);
         ctx.lineTo(W, n);
       }
@@ -310,16 +332,20 @@ export function MinimapPill({
     ctx.fillStyle = '#1B342A';
     ctx.fill();
 
-    // River
+    // River fallback
+    if (data.river.length > 0) {
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      traceLines(data.river);
+      ctx.strokeStyle = '#294D7A';
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.strokeStyle = '#1D3A5F';
+      ctx.lineWidth = 4.4;
+      ctx.stroke();
+    }
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    traceLines(data.river);
-    ctx.strokeStyle = '#294D7A';
-    ctx.lineWidth = 6;
-    ctx.stroke();
-    ctx.strokeStyle = '#1D3A5F';
-    ctx.lineWidth = 4.4;
-    ctx.stroke();
 
     // Buildings
     traceLines(data.buildings, true);
@@ -483,24 +509,24 @@ export function MinimapPill({
       const c = tX(l.x);
       const y = tZ(l.z);
       if (c < -4 || c > 248 || y < -4 || y > 140) continue;
-      const isGoogle = l.id === 'lm_google';
-      if (isGoogle && c >= 126 && y >= 109) continue;
+      const isGoal = l.id === 'lm_mercado4';
+      if (isGoal && c >= 126 && y >= 109) continue;
 
       const tw = ctx.measureText(l.text).width;
       const d = (tw + 8) * 0.5;
       let cand: [number, number][];
-      if (l.id === 'lm_scramble') {
+      if (l.id === 'lm_panteon') {
         const e = Math.ceil(d + 10);
-        cand = [[-e, 0], [-e, 12], [-e, -12], [0, 22], [0, -22], [-Math.round(e * 0.72), 20], [e, 10], [0, 26]];
-      } else if (isGoogle) {
+        cand = [[-e, 0], [-e, 12], [-e, -12], [0, 22], [0, -22], [e, 10], [0, 26]];
+      } else if (isGoal) {
         const e = Math.ceil(d + 15);
-        cand = [[e, -4], [e, -13], [e, 4], [e - 2, -20], [-e, -6], [-e, -14], [0, -21]];
-      } else if (l.id === 'pk_miyashita') {
+        cand = [[e, -4], [e, -13], [e, 4], [-e, -6], [-e, -14], [0, -21]];
+      } else if (l.id === 'pk_bicentenario') {
         const e = Math.ceil(d + 10);
-        cand = [[0, 0], [e, 0], [e, 4], [e, -6], [0, -14], [0, 14], [-e, 0]];
+        cand = [[0, 0], [e, 0], [0, -14], [0, 14], [-e, 0]];
       } else {
         const e = Math.ceil(d + 9);
-        cand = [[0, 0], [0, -14], [0, 14], [e, 0], [-e, 0], [e, -12], [-e, -12], [e, 12], [-e, 12], [e + 7, 0], [e + 7, -12], [-e - 7, 0], [0, -20], [0, 20]];
+        cand = [[0, 0], [0, -14], [0, 14], [e, 0], [-e, 0], [e, -12], [-e, -12], [e, 12], [-e, 12]];
       }
 
       let hit: [number, number, number, number] | null = null;
@@ -529,11 +555,11 @@ export function MinimapPill({
       placed.push(hit);
       drawn++;
 
-      const fillCol = isGoogle
+      const fillCol = isGoal
         ? '#E8F0FE'
         : l.kind === 'water'
           ? '#7DD3FC'
-          : l.id === 'lm_scramble'
+          : l.id === 'lm_panteon'
             ? '#FF6B2B'
             : l.color;
 
@@ -615,7 +641,7 @@ export function MinimapPill({
     ctx.restore();
   });
 
-  const header = state.street ? streetHeaderLabel(state.street) : '渋谷スクランブル · Scramble';
+  const header = state.street ? streetHeaderLabel(state.street) : 'Panteón de los Héroes · Palma';
   const shield = state.street?.shield ?? '';
 
   return (

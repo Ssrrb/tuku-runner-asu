@@ -56,6 +56,7 @@ export class ShibuyaWorld {
     this.grindRails();
     this.wallRuns();
     this.river();
+    this.waterPolygons();
     this.secondaryRoads();
     this.transferGuides();
     this.ringPiers();
@@ -68,13 +69,15 @@ export class ShibuyaWorld {
   get photoColliders(): number[][] {
     return [
       ...this.footprintBoxes.map((b) => [b[0], b[1], 0.0, b.length > 4 ? b[4] : 30.0, b[2], b[3]]),
-      [209, 260, 0, 182, 254, 295],
-      [223, 269, 0, 22.1, 237, 262],
       ...this.glbWorld.colliders,
     ];
   }
 
-  inScramblePlaza = (x: number, z: number): boolean => x >= -24 && x <= 38 && z >= -24 && z <= 24;
+  inScramblePlaza = (x: number, z: number): boolean => {
+    const w0 = this.level.waypoints[0];
+    if (!w0) return false;
+    return Math.hypot(x - w0.x, z - w0.z) <= 32;
+  };
 
   insideBuilding = (x: number, z: number, pad: number): boolean => {
     for (const b of this.footprintBoxes) {
@@ -96,17 +99,29 @@ export class ShibuyaWorld {
 
   private ground(): void {
     const up = new THREE.Vector3(0, 1, 0);
-    // Wet asphalt: 1180 m dark slate tarmac (#111C2D).
-    // wetAsphalt spans the whole 1180m plane (u0..u1 = 0..1), while asphaltNormal repeats 280x.
+    const b = this.level.overview.bounds as Record<string, number>;
+    const minX = Number(b.minX);
+    const maxX = Number(b.maxX);
+    const minZ = Number(b.minZ);
+    const maxZ = Number(b.maxZ);
+    const pad = 450;
+    const gMinX = minX - pad;
+    const gMaxX = maxX + pad;
+    const gMinZ = minZ - pad;
+    const gMaxZ = maxZ + pad;
+
+    // Wet asphalt sized dynamically to cover full downtown Asunción bounds.
     this.tex.wetAsphalt.repeat.set(1, 1);
-    this.tex.asphaltNormal.repeat.set(280, 280);
+    const spanMax = Math.max(gMaxX - gMinX, gMaxZ - gMinZ);
+    const normRep = Math.max(240, Math.round(spanMax / 4.2));
+    this.tex.asphaltNormal.repeat.set(normRep, normRep);
 
     const asphalt = new MeshBuf();
     asphalt.quad(
-      new THREE.Vector3(-590, 0, -590),
-      new THREE.Vector3(590, 0, -590),
-      new THREE.Vector3(590, 0, 590),
-      new THREE.Vector3(-590, 0, 590),
+      new THREE.Vector3(gMinX, 0, gMinZ),
+      new THREE.Vector3(gMaxX, 0, gMinZ),
+      new THREE.Vector3(gMaxX, 0, gMaxZ),
+      new THREE.Vector3(gMinX, 0, gMaxZ),
       up,
       { u0: 0, v0: 0, u1: 1, v1: 1 },
     );
@@ -124,14 +139,9 @@ export class ShibuyaWorld {
       side: THREE.DoubleSide,
     });
     this.disposables.push(asphaltMat);
-    this.addBuf(asphalt, asphaltMat, 'ShibuyaMirrorWetAsphalt');
+    this.addBuf(asphalt, asphaltMat, 'AsuncionMirrorWetAsphalt');
 
-    // DarkModeGoogleMapsGround overlay; fades out during sky drop.
-    const b = this.level.overview.bounds as Record<string, number>;
-    const minX = Number(b.minX);
-    const maxX = Number(b.maxX);
-    const minZ = Number(b.minZ);
-    const maxZ = Number(b.maxZ);
+    // DarkModeMapsGround overlay; fades out during sky drop.
     const buf = new MeshBuf();
     buf.quad(
       new THREE.Vector3(minX, 0.055, minZ),
@@ -203,7 +213,7 @@ export class ShibuyaWorld {
       if (s0.y > 0.25 || c.y > 0.25) continue;
       const l = (s0.x + c.x) * 0.5;
       const u = (s0.z + c.z) * 0.5;
-      if (this.inScramblePlaza(l, u) || (l > 230 && u > 205)) continue;
+      if (this.inScramblePlaza(l, u)) continue;
       const dx = c.x - s0.x;
       const dz = c.z - s0.z;
       const p = Math.hypot(dx, dz);
@@ -819,11 +829,7 @@ export class ShibuyaWorld {
           for (let t = 3; t < c - 3; t += 11.5) {
             const nx = ix + l * t;
             const nz = iz + u * t;
-            if (
-              this.inScramblePlaza(nx, nz) ||
-              (nx > 218 && nx < 268 && nz > 186 && nz < 265) ||
-              routeDist(nx, nz) < 11.5
-            ) {
+            if (this.inScramblePlaza(nx, nz) || routeDist(nx, nz) < 11.5) {
               continue;
             }
             rect(marks, nx, nz, l, u, 0.22, 3.4, 0.021);
@@ -855,11 +861,7 @@ export class ShibuyaWorld {
           const rr = (k + 0.5) * pl;
           const cx = nx + l * rr;
           const cz = nz + u * rr;
-          if (
-            this.inScramblePlaza(cx, cz) ||
-            (cx > 218 && cx < 268 && cz > 186 && cz < 265) ||
-            routeDist(cx, cz) < 11.5
-          ) {
+          if (this.inScramblePlaza(cx, cz) || routeDist(cx, cz) < 11.5) {
             continue;
           }
           const hw = width / 2;
@@ -945,18 +947,105 @@ export class ShibuyaWorld {
     this.addBuf(curbs, curbMat, 'ShibuyaRiverCurbs');
   }
 
+  private waterPolygons(): void {
+    const polys = (this.level.overview.waterPolygons ?? []) as any[];
+    if (polys.length === 0) return;
+
+    const water = new MeshBuf();
+    const quay = new MeshBuf();
+    const up = new THREE.Vector3(0, 1, 0);
+    const e1 = new THREE.Vector3();
+    const e2 = new THREE.Vector3();
+    const cr = new THREE.Vector3();
+
+    for (const wp of polys) {
+      const pts = ShibuyaLevel.pts(wp.points);
+      if (pts.length < 3) continue;
+      if (
+        pts.length > 3 &&
+        Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].z - pts[pts.length - 1].z) < 0.5
+      ) {
+        pts.pop();
+      }
+      if (pts.length < 3) continue;
+
+      const flat: number[] = [];
+      for (const p of pts) flat.push(p.x, p.z);
+      const tris = triangulatePolygon(flat);
+      const base = water.vertexCount;
+      for (const p of pts) {
+        water.vertex(new THREE.Vector3(p.x, 0.018, p.z), up, p.x * 0.02, p.z * 0.02);
+      }
+      for (let i = 0; i + 2 < tris.length; i += 3) {
+        const p0 = pts[tris[i]];
+        const p1 = pts[tris[i + 1]];
+        const p2 = pts[tris[i + 2]];
+        e1.set(p1.x - p0.x, 0, p1.z - p0.z);
+        e2.set(p2.x - p0.x, 0, p2.z - p0.z);
+        cr.crossVectors(e1, e2);
+        if (cr.y >= 0) {
+          water.tri(base + tris[i], base + tris[i + 1], base + tris[i + 2]);
+        } else {
+          water.tri(base + tris[i], base + tris[i + 2], base + tris[i + 1]);
+        }
+      }
+
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % pts.length];
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const len = Math.hypot(dx, dz);
+        if (len < 2) continue;
+        quay.box(
+          new THREE.Vector3((a.x + b.x) * 0.5, 0.18, (a.z + b.z) * 0.5),
+          new THREE.Vector3(0.9, 0.36, len + 0.5),
+          Math.atan2(dx, dz),
+        );
+      }
+    }
+
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#071B36'),
+      emissive: new THREE.Color('#0D2E59'),
+      emissiveIntensity: 0.42,
+      metalness: 0.36,
+      roughness: 0.08,
+      side: THREE.DoubleSide,
+    });
+    const quayMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#27354C'),
+      roughness: 0.72,
+      metalness: 0.25,
+    });
+    this.disposables.push(waterMat, quayMat);
+    this.addBuf(water, waterMat, 'BahiaDeAsuncionWater');
+    this.addBuf(quay, quayMat, 'BahiaDeAsuncionQuay');
+  }
+
   private distantSkyline(): void {
+    const b = this.level.overview.bounds as Record<string, number>;
+    const minX = Number(b.minX ?? -1250);
+    const maxX = Number(b.maxX ?? 1350);
+    const minZ = Number(b.minZ ?? -1550);
+    const maxZ = Number(b.maxZ ?? 1750);
+    const cx0 = (minX + maxX) * 0.5;
+    const cz0 = (minZ + maxZ) * 0.5;
+    const baseR = Math.max(maxX - minX, maxZ - minZ) * 0.52;
+
     const rnd = mulberry32(14598366 + 77);
     const walls = new MeshBuf();
     const dummyRoofs = new MeshBuf();
     for (let e = 0; e < 96; e++) {
       const t = (e / 96) * Math.PI * 2 + (rnd() - 0.5) * 0.035;
-      const r = 420 + rnd() * 145;
-      const a = 18 + rnd() * 28;
-      const o = 16 + rnd() * 24;
-      const h = 42 + Math.pow(rnd(), 1.25) * 185;
-      const cx = Math.cos(t) * r;
-      const cz = Math.sin(t) * r;
+      const r = baseR + rnd() * 240;
+      const a = 24 + rnd() * 34;
+      const o = 22 + rnd() * 30;
+      const h = 48 + Math.pow(rnd(), 1.25) * 195;
+      const cx = cx0 + Math.cos(t) * r;
+      const cz = cz0 + Math.sin(t) * r;
+      // Leave Bahía de Asunción northern horizon open water
+      if (cz < minZ + 380) continue;
       const ca = Math.cos(-t);
       const sa = Math.sin(-t);
       const c = (lx: number, lz: number): XZ => ({
@@ -977,7 +1066,7 @@ export class ShibuyaWorld {
       side: THREE.DoubleSide,
     });
     this.disposables.push(mat);
-    this.addBuf(walls, mat, 'DistantTokyoSkyline360');
+    this.addBuf(walls, mat, 'DistantAsuncionSkyline360');
   }
 
   private barriers(): void {

@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 import { AoKanbanFace } from './aokanban';
+import {
+  buildMercado4Landmark,
+  buildPalacioDeLopez,
+  buildPanteonDeLosHeroes,
+} from './asuncionLandmarks';
 import { GlbLibrary } from './glbLibrary';
 import { ShibuyaLevel } from './levelData';
 import { MediaScreen } from './mediaScreen';
@@ -11,7 +16,7 @@ function dnum(v: unknown, fb = 0): number {
   return typeof v === 'number' && Number.isFinite(v) ? v : fb;
 }
 
-const SIGN_TEXTS = ['NEON', 'NEON SCRAMBLE', 'ネオン', 'ネオンスクランブル', 'ネオン・スクランブル'];
+const SIGN_TEXTS = ['ASUNCIÓN', 'CALLE PALMA', 'COSTANERA', 'PANTEÓN', 'MERCADO 4'];
 const SIGN_PALETTE = ['#FF4F00', '#4285F4', '#EA4335', '#FBBC05', '#34A853', '#38BDF8'];
 
 export interface GlowProp {
@@ -186,7 +191,7 @@ export class GlbWorld {
     }
 
     const textFor = (t: unknown, i: number) =>
-      typeof t === 'string' && SIGN_TEXTS.includes(t) ? t : SIGN_TEXTS[i % SIGN_TEXTS.length];
+      typeof t === 'string' && t.trim().length > 0 ? t.trim() : SIGN_TEXTS[i % SIGN_TEXTS.length];
 
     const signMat = (tex: THREE.Texture) => {
       const m = new THREE.MeshStandardMaterial({
@@ -260,14 +265,7 @@ export class GlbWorld {
           m = 0.8;
         }
       }
-      const g =
-        t.id === 'blade_46'
-          ? 24.4
-          : t.id === 'blade_47'
-            ? 22.8
-            : t.id === 'blade_74'
-              ? 43.3
-              : dnum(d[1]);
+      const g = dnum(d[1]);
       const y = m + u * 0.5;
       const text = textFor(t.text, r);
       const color = new THREE.Color((t.accent as string | undefined) ?? SIGN_PALETTE[r % SIGN_PALETTE.length]);
@@ -324,8 +322,8 @@ export class GlbWorld {
       const d = Math.max(3.0, Math.min(14.0, dnum(t.height, oH)));
       const h = hosts.get(String(t.hostId));
       const b = !h ? 0.0 : h.nodeName === 'ShibuyaShopfrontBlockA' ? 0.72 : 1.12;
-      const sY = t.id === 'billboard_29' ? 22.6 : dnum(r[1]);
-      const x = t.id === 'billboard_40' ? 0.32 : 1.0;
+      const sY = dnum(r[1]);
+      const x = 1.0;
 
       tpl.position.set(dnum(r[0]) + dnum(c[0]) * b, sY - d * 0.5, dnum(r[2]) + dnum(c[2]) * b);
       tpl.rotation.y = l;
@@ -411,138 +409,52 @@ export class GlbWorld {
   }
 
   private googleTower(): void {
-    const slot = (this.level.meta.heroArchSlots as Record<string, any>).googleStreamTower as Record<string, any>;
-    const t = GlbLibrary.template(this.lib.googleTower, 'GoogleStreamTower');
-    if (!t) return;
-    const r = dnum(slot.yaw, 2.68);
-    const pos = slot.pos as number[];
-    const x = dnum(pos[0]) - Math.sin(r) * 29;
-    const z = dnum(pos[2]) - Math.cos(r) * 29;
-    t.position.set(x, 0, z);
-    t.rotation.y = r;
-    this.rooftop.set(x + 10.8 * Math.sin(r), 22, z + 10.8 * Math.cos(r));
-
-    const order = ['G', 'o1', 'o2', 'g', 'l', 'e'];
-    const colors = ['#1064FF', '#EE1F19', '#FFB300', '#1064FF', '#16A34A', '#EE1F19'];
-
-    for (let i = 0; i < 6; i++) {
-      for (const prefix of ['NeonLetter_', 'Core_']) {
-        const n = t.getObjectByName(`${prefix}${order[i]}`);
-        if (!n) continue;
-        const core = prefix === 'Core_';
-        GlbLibrary.forEachMaterial(n, (_name, _mesh, mat, setMat) => {
-          const m = GlbLibrary.clonePbr(mat);
-          m.color.set(core ? '#1C273B' : colors[i]);
-          if (!core) {
-            m.transparent = true;
-            m.opacity = 0.32;
-          }
-          m.emissive.set(colors[i]);
-          m.emissiveIntensity = core ? 0.14 : 0.08;
-          setMat(m);
-          this.disposables.push(m);
-          this.world.googleLetters.push(
-            createGlowProp(m, new THREE.Color(colors[i]), {
-              litScale: 1.0,
-              letterIndex: i,
-              core,
-            }),
-          );
-        });
-      }
+    const lm = (this.level.meta.asuncionLandmarks ?? {}) as Record<string, any>;
+    if (lm.mercado4) {
+      const m4 = buildMercado4Landmark(
+        dnum(lm.mercado4.x),
+        dnum(lm.mercado4.z),
+        dnum(lm.mercado4.yaw),
+      );
+      this.rooftop.copy(m4.rooftop);
+      this.world.googleLetters.push(...m4.letters);
+      this.world.beaconMat = m4.beaconMat;
+      this.colliders.push(...m4.colliders);
+      this.disposables.push(...m4.disposables);
+      this.ref.add(m4.group);
+      this.tower = m4.group;
     }
 
-    const ring = t.getObjectByName('Podium_PinBeaconRing') as THREE.Mesh | undefined;
-    if (ring?.isMesh) {
-      const orig = Array.isArray(ring.material) ? ring.material[0] : ring.material;
-      const m = GlbLibrary.clonePbr(orig);
-      ring.material = m;
-      this.world.beaconMat = m;
-      this.disposables.push(m);
+    if (lm.panteon) {
+      const pan = buildPanteonDeLosHeroes(
+        dnum(lm.panteon.x),
+        dnum(lm.panteon.z),
+        dnum(lm.panteon.yaw, 0.34),
+      );
+      this.colliders.push(...pan.colliders);
+      this.disposables.push(...pan.disposables);
+      this.ref.add(pan.group);
     }
 
-    this.ref.add(t);
-    this.tower = t;
+    if (lm.palacio) {
+      const pal = buildPalacioDeLopez(
+        dnum(lm.palacio.x),
+        dnum(lm.palacio.z),
+        dnum(lm.palacio.yaw, 0.32),
+      );
+      this.colliders.push(...pal.colliders);
+      this.disposables.push(...pal.disposables);
+      this.ref.add(pal.group);
+    }
   }
 
   async buildAraiLogo(): Promise<void> {
-    const t = this.tower;
-    if (!t) return;
-    const tex = await WorldTextures.loadAsset('/assets/images/arai_logo_light.png', true);
-    const w = 11.0;
-    const h = (w * 380) / 2072;
-    const cy = 25.9;
-    const z = 6.4;
-    const q = new MeshBuf();
-    q.quad(
-      new THREE.Vector3(-w / 2, cy - h / 2, z),
-      new THREE.Vector3(w / 2, cy - h / 2, z),
-      new THREE.Vector3(w / 2, cy + h / 2, z),
-      new THREE.Vector3(-w / 2, cy + h / 2, z),
-      new THREE.Vector3(0, 0, 1),
-    );
-    const geo = q.build();
-    const m = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      map: tex,
-      emissive: 0xffffff,
-      emissiveMap: tex,
-      emissiveIntensity: 0.25,
-      roughness: 0.4,
-      transparent: true,
-      side: THREE.DoubleSide,
-    });
-    this.world.araiMat = m;
-    const mesh = new THREE.Mesh(geo, m);
-    mesh.name = 'AraiLogo';
-    t.add(mesh);
-    this.disposables.push(tex, geo, m);
+    // Mercado 4 crown banner is baked directly into buildMercado4Landmark
+    return;
   }
 
   private heroArchitecture(): void {
-    const slots = this.level.meta.heroArchSlots as Record<string, any>;
-    const bb: Record<string, [number, number, number]> = {
-      ScrambleCornerLandmark: [13.32, 11.3, 34.0],
-      Shibuya109Landmark: [12.5, 12.5, 34.0],
-      ScrambleMediaFacade: [15.62, 10.5, 42.06],
-    };
-
-    const place = (node: string, s: Record<string, any> | undefined) => {
-      if (!s) return;
-      const t = GlbLibrary.template(this.lib.arch, node);
-      if (!t) return;
-      const p = s.pos as number[];
-      const sc = s.scale as number[] | undefined;
-      t.position.set(dnum(p[0]), dnum(p[1]), dnum(p[2]));
-      t.rotation.y = dnum(s.yaw);
-      if (sc) t.scale.set(dnum(sc[0], 1), dnum(sc[1], 1), dnum(sc[2], 1));
-
-      if (node === 'ScrambleMediaFacade') {
-        const ms = t.getObjectByName('MediaScreenSurface') as THREE.Mesh | undefined;
-        if (ms?.isMesh) {
-          const m = new THREE.MeshStandardMaterial({
-            color: 0xffffff,
-            emissive: 0xffffff,
-            emissiveIntensity: 1.55,
-            roughness: 0.16,
-            metalness: 0.08,
-            side: THREE.DoubleSide,
-          });
-          ms.material = m;
-          this.media = new MediaScreen(m);
-          this.disposables.push(m, this.media);
-        }
-      }
-      this.ref.add(t);
-      const b = bb[node];
-      const sx = sc ? dnum(sc[0], 1) : 1;
-      const sz = sc ? dnum(sc[2], 1) : 1;
-      this.boxCollider(dnum(p[0]), dnum(p[2]), dnum(s.yaw), b[0] * sx, b[1] * sz, 0, b[2]);
-    };
-
-    place('ScrambleCornerLandmark', slots.scrambleCorner);
-    place('Shibuya109Landmark', slots.shibuya109);
-    place('ScrambleMediaFacade', slots.scrambleMediaFacade);
+    const slots = (this.level.meta.heroArchSlots ?? {}) as Record<string, any>;
 
     const mats = (list: any[], yawOffset = 0): THREE.Matrix4[] =>
       list.map((s) =>
@@ -671,11 +583,10 @@ export class GlbWorld {
     });
 
     const wps = this.level.waypoints;
-    const vend: THREE.Matrix4[] = [];
     const poles: THREE.Matrix4[] = [];
-    for (let e = 2; e < wps.length - 4; e += 4) {
+    for (let e = 2; e < wps.length - 4; e += 6) {
       const t = wps[e];
-      if (t.s < 46 || t.y > 0.3 || this.world.inScramblePlaza(t.x, t.z)) continue;
+      if (t.s < 60 || t.y > 0.3 || this.world.inScramblePlaza(t.x, t.z)) continue;
       const n = wps[Math.min(wps.length - 1, e + 1)];
       const rx = n.x - t.x;
       const iz = n.z - t.z;
@@ -683,20 +594,15 @@ export class GlbWorld {
       if (a < 0.2) continue;
       const o = iz / a;
       const s = -rx / a;
-      const c = e % 8 === 2 ? 1.0 : -1.0;
+      const c = e % 12 === 2 ? 1.0 : -1.0;
       const f = t.x + o * c * 9;
       const p = t.z + s * c * 9;
       if (this.world.inScramblePlaza(f, p) || this.world.insideBuilding(f, p, 1.5)) continue;
       const yaw = Math.atan2(-o * c, -s * c);
-      if (vend.length < 14 && e % 8 === 2) {
-        vend.push(GlbLibrary.slot(f, 0.18, p, yaw));
-      } else if (poles.length < 14) {
+      if (poles.length < 22) {
         poles.push(GlbLibrary.slot(f, 0.18, p, yaw));
       }
     }
-    inst('VendingAlcove', vend, {
-      mat: (n, m) => (n === 'Vending_Display' ? emissive(m, '#E0F2FE', 2) : m),
-    });
     inst('TransformerPole', poles);
   }
 

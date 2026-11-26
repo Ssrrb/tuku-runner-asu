@@ -1,3 +1,5 @@
+import { OsmSourceMode } from './asuncionRoute';
+
 export enum AppPhase {
   loading = 'loading',
   mapsTitle = 'mapsTitle',
@@ -8,22 +10,22 @@ export enum AppPhase {
 }
 
 export enum ParkourMove {
-  skyDrop = 'SKY DROP',
-  sprint = 'SPRINT',
-  overcharge = 'OVERCHARGE',
-  jump = 'JUMP',
-  airFlip = 'AIR FLIP',
-  slide = 'SLIDE',
-  railGrind = 'RAIL GRIND',
-  wallRun = 'WALL RUN',
-  roofVault = 'ROOF VAULT',
-  neonSlide = 'NEON SLIDE',
-  pinBeacon = 'BOOST',
-  stumble = 'STUMBLE',
-  carDeflect = 'DEFLECT',
-  hoodBounce = 'BOUNCE',
-  sideDeflect = 'SIDE DEFLECT',
-  finaleOrbit = 'FINALE',
+  skyDrop = 'CAÍDA LIBRE',
+  sprint = 'CARRERA',
+  overcharge = 'SOBRECARGA',
+  jump = 'SALTO',
+  airFlip = 'GIRO AÉREO',
+  slide = 'DESLIZE',
+  railGrind = 'RIEL NEÓN',
+  wallRun = 'MURO',
+  roofVault = 'SALTO TECHO',
+  neonSlide = 'ARCO NEÓN',
+  pinBeacon = 'IMPULSO',
+  stumble = 'TROPIEZO',
+  carDeflect = 'DESVÍO',
+  hoodBounce = 'REBOTE',
+  sideDeflect = 'ROCE',
+  finaleOrbit = 'META',
 }
 
 export enum CalloutAccent {
@@ -76,7 +78,7 @@ export function streetHeaderLabel(seg: StreetSegment): string {
 type Listener = () => void;
 
 export class GameState {
-  static readonly overchargeKmh = 130.0;
+  static readonly overchargeKmh = 148.0;
   static readonly maxLives = 3;
   static readonly lifeBonus = 5000;
 
@@ -90,7 +92,12 @@ export class GameState {
   move: ParkourMove = ParkourMove.skyDrop;
 
   loadingProgress = 0.0;
-  loadingLabel = 'Loading Shibuya...';
+  loadingLabel = 'Cargando Asunción...';
+
+  osmMode: OsmSourceMode = 'bundled';
+  osmSyncing = false;
+  osmBuildingCount = 0;
+  osmError: string | null = null;
 
   score = 0;
   speedKmh = 0.0;
@@ -101,11 +108,11 @@ export class GameState {
 
   overchargeRatio = 0.0;
   routeS = 0.0;
-  routeLength = 1047.1;
+  routeLength = 3000.0;
 
-  heroX = -48.0;
-  heroZ = -5.2;
-  heroHeading = 1.485;
+  heroX = -560.0;
+  heroZ = -410.0;
+  heroHeading = 0.34;
 
   street: StreetSegment | null = null;
 
@@ -170,6 +177,19 @@ export class GameState {
   setLoading(value: number, label: string): void {
     this.loadingProgress = Math.max(0, Math.min(1, value));
     this.loadingLabel = label;
+    this.notifyListeners();
+  }
+
+  setOsmStatus(
+    mode: OsmSourceMode,
+    buildingCount: number,
+    syncing: boolean,
+    error: string | null = null,
+  ): void {
+    this.osmMode = mode;
+    this.osmBuildingCount = buildingCount;
+    this.osmSyncing = syncing;
+    this.osmError = error;
     this.notifyListeners();
   }
 
@@ -313,17 +333,13 @@ export class GameState {
 
   showStreetPill(seg: StreetSegment): void {
     if (this.phase !== AppPhase.playing || this.photoMode) return;
-    const en = seg.shortEn
-      .replace(/^SCRAMBLE CROSSING$/i, 'SCRAMBLE')
-      .replace(/^TAMAGAWA-DORI R246$/i, 'TAMAGAWA-DORI')
-      .replace(/^MEIJI-DORI AVE$/i, 'MEIJI-DORI')
-      .toUpperCase();
+    const en = seg.shortEn.toUpperCase();
     this.streetPill = {
       id: this.nextCalloutId++,
       ja: seg.ja,
       en,
       shield: seg.shield,
-      isRail: seg.isRail || seg.shield === 'LOOP',
+      isRail: seg.isRail || seg.shield === 'LOOP' || seg.shield === 'COST',
       createdAt: this.elapsed,
     };
   }

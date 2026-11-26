@@ -16,11 +16,6 @@ export function mulberry32(seed: number): () => number {
   };
 }
 
-function lgh(e: number, t: number): number {
-  const n = Math.sin(e * 127.1 + t * 311.7) * 43758.5453123;
-  return n - Math.floor(n);
-}
-
 export class FacadeTex {
   constructor(
     readonly map: THREE.CanvasTexture,
@@ -386,67 +381,6 @@ export class OsmCity {
       if (!hero && c >= 55) beacons.push(new THREE.Vector3(v, c + crownH + 0.65, y));
     }
 
-    const fillers: number[][] = [
-      [17.5, -195.5, 15.5, 20, 36], [17.5, -218.5, 15.5, 20, 27], [17.5, -241.5, 15.5, 20, 42],
-      [18, -265, 16, 20, 34], [-5.5, -232, 18, 20, 38], [-4.5, -257, 19, 22, 48],
-      [-31, -260, 20, 22, 54], [-48, -234, 20, 22, 46], [-6, -284, 20, 20, 44],
-      [-32, -288, 22, 22, 58], [16, -292, 18, 20, 46], [42, -299, 22, 18, 38],
-      [61.5, -213, 14, 18, 34], [64.5, -236, 14, 18, 28], [4, 46, 24, 20, 42],
-      [34, 46, 22, 22, 52], [-24, 44, 20, 18, 38], [52, 48, 18, 22, 64],
-    ];
-    const grids = [
-      [-48, 66, 36, 215, 24, 24, 24, 68], [102, 174, 24, 96, 23, 22, 26, 58],
-      [104, 224, -268, -26, 25, 25, 22, 62], [112, 230, -32, -18, 24, 20, 26, 52],
-      [-70, 12, -282, -206, 24, 24, 26, 54], [-60, 8, -194, -48, 23, 23, 24, 52],
-      [274, 356, 82, 332, 25, 25, 24, 72], [148, 218, 162, 295, 23, 24, 28, 64],
-      [212, 330, 302, 350, 26, 22, 30, 78],
-    ];
-    for (let e = 0; e < grids.length; e++) {
-      const t = grids[e];
-      for (let n = t[2]; n <= t[3]; n += t[5]) {
-        for (let r = t[0]; r <= t[1]; r += t[4]) {
-          const i = lgh(r * 0.37 + e * 13, n * 0.41 + 7);
-          const a = lgh(r * 0.53 + 19, n * 0.29 + e * 31);
-          const c = 15.5 + 5 * lgh(r + 3, n + 11);
-          const l = 15.5 + 5 * lgh(r + 17, n + 5);
-          const u = t[6] + (t[7] - t[6]) * Math.pow(lgh(r * 1.1 + 29, n * 1.3 + 43), 0.85);
-          fillers.push([r + (i - 0.5) * 4.5, n + (a - 0.5) * 4.5, c, l, Math.round(u)]);
-        }
-      }
-    }
-
-    for (const o of fillers) {
-      const cx = o[0];
-      const cz = o[1];
-      const w = o[2];
-      const dd = o[3];
-      const h = o[4];
-      const s = w * 0.5;
-      const c = dd * 0.5;
-      if (!this.fillerOk(cx, cz, s, c)) continue;
-      const target = h >= 58 ? towers : h >= 26 ? mids : lows;
-      extrude(
-        target,
-        [
-          { x: cx - s, z: cz - c },
-          { x: cx + s, z: cz - c },
-          { x: cx + s, z: cz + c },
-          { x: cx - s, z: cz + c },
-        ],
-        h,
-      );
-      const p = h >= 55 ? 3.8 : h >= 40 ? 3.0 : 2.1;
-      crowns.box(new THREE.Vector3(cx, h + p * 0.5, cz), new THREE.Vector3(w * 0.52, p, dd * 0.48), 0);
-      crowns.box(new THREE.Vector3(cx, 0.09, cz), new THREE.Vector3(w + 1.8, 0.18, dd + 1.8), 0);
-      const g = h >= 58 ? 1.05 : 0.82;
-      for (const e of [-1.0, 1.0]) {
-        crowns.box(new THREE.Vector3(cx, h + g * 0.5, cz + e * c), new THREE.Vector3(w + 0.2, g, 0.44), 0);
-        crowns.box(new THREE.Vector3(cx + e * s, h + g * 0.5, cz), new THREE.Vector3(0.44, g, dd + 0.2), 0);
-      }
-      if (h >= 60) beacons.push(new THREE.Vector3(cx, h + p + 0.65, cz));
-      this.bounds.push([cx - s, cx + s, cz - c, cz + c, h + p]);
-    }
-
     const tw = FacadeTex.create(14598366 + 11, 'tower');
     const cm = FacadeTex.create(14598366 + 23, 'commercial');
     const lo = FacadeTex.create(14598366 + 37, 'low');
@@ -477,9 +411,9 @@ export class OsmCity {
       this.world.root.add(mesh);
     };
 
-    addBuf(towers, makeMat(tw, '#9AB4DC', '#A8CEFF', 0.78, 0.3), 'OsmSkyscrapers230m');
-    addBuf(mids, makeMat(cm, '#90A8CC', '#CFE2FF', 0.66, 0.22), 'OsmCommercialMidrise');
-    addBuf(lows, makeMat(lo, '#8EA2C2', '#FFE0B2', 0.58, 0.14), 'OsmShibuyaBlocks');
+    addBuf(towers, makeMat(tw, '#9AB4DC', '#A8CEFF', 0.78, 0.3), 'OsmAsuncionTowers');
+    addBuf(mids, makeMat(cm, '#96ACC9', '#D6E6FF', 0.68, 0.22), 'OsmAsuncionMidrise');
+    addBuf(lows, makeMat(lo, '#A4AFC4', '#FFD9A0', 0.62, 0.14), 'OsmAsuncionBlocks');
 
     const crownMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color('#243045'),
@@ -512,143 +446,5 @@ export class OsmCity {
       this.world.root.add(im);
       this.disposables.push(geo, mat);
     }
-  }
-
-  private segDist(e: number, t: number, n: number, r: number, i: number, a: number): number {
-    const o = i - n;
-    const s = a - r;
-    const c = o * o + s * s;
-    const l = c > 1e-6 ? Math.max(0, Math.min(1, ((e - n) * o + (t - r) * s) / c)) : 0;
-    const dx = e - (n + l * o);
-    const dz = t - (r + l * s);
-    return Math.hypot(dx, dz);
-  }
-
-  private clear(
-    x0: number,
-    x1: number,
-    z0: number,
-    z1: number,
-    ax: number,
-    az: number,
-    bx: number,
-    bz: number,
-    c: number,
-  ): boolean {
-    const l = (x0 + x1) * 0.5;
-    const u = (z0 + z1) * 0.5;
-    const p = Math.hypot((x1 - x0) * 0.5, (z1 - z0) * 0.5);
-    if (this.segDist(l, u, ax, az, bx, bz) > p + c) return true;
-    const corners: [number, number][] = [
-      [l, u],
-      [x0, z0],
-      [x1, z0],
-      [x0, z1],
-      [x1, z1],
-    ];
-    for (const q of corners) {
-      if (this.segDist(q[0], q[1], ax, az, bx, bz) < c) return false;
-    }
-    const hx = (ax + bx) * 0.5;
-    const hz = (az + bz) * 0.5;
-    return !(hx > x0 - c && hx < x1 + c && hz > z0 - c && hz < z1 + c);
-  }
-
-  private fillerOk(e: number, t: number, n: number, r: number): boolean {
-    const i = e - n;
-    const d = e + n;
-    const g = t - r;
-    const x = t + r;
-    const slots = (this.level.meta.heroArchSlots ?? {}) as Record<string, any>;
-    const v = slots.scrambleCorner as Record<string, any> | undefined;
-    const y = slots.shibuya109 as Record<string, any> | undefined;
-    const b = slots.scrambleMediaFacade as Record<string, any> | undefined;
-
-    let f = -15.0;
-    let p = 24.0;
-    let m = -18.0;
-    let h = 16.0;
-    const dl = (this.level.route.scrambleDriftLoop?.points ?? null) as any[] | null;
-    if (dl && dl.length > 0) {
-      f = 1e9;
-      p = -1e9;
-      m = 1e9;
-      h = -1e9;
-      for (const q of dl) {
-        const qx = dnum(q[0]);
-        const qz = dnum(q.length >= 3 ? q[2] : q[1]);
-        f = Math.min(f, qx);
-        p = Math.max(p, qx);
-        m = Math.min(m, qz);
-        h = Math.max(h, qz);
-      }
-    }
-
-    if (
-      (d > -26 && i < 40 && x > -26 && g < 26) ||
-      (d > f - 8.5 && i < p + 8.5 && x > m - 8.5 && g < h + 8.5) ||
-      (v &&
-        d > dnum(v.pos[0]) - 17.5 &&
-        i < dnum(v.pos[0]) + 17.5 &&
-        x > dnum(v.pos[2]) - 15.5 &&
-        g < dnum(v.pos[2]) + 15.5) ||
-      (y &&
-        Math.hypot(e - dnum(y.pos[0]), t - dnum(y.pos[2])) < Math.hypot(n, r) + 17.5) ||
-      (b &&
-        d > dnum(b.pos[0]) - 20 &&
-        i < dnum(b.pos[0]) + 20 &&
-        x > dnum(b.pos[2]) - 13 &&
-        g < dnum(b.pos[2]) + 13) ||
-      (d > 204 && i < 274 && x > 224 && g < 300) ||
-      !this.clear(i, d, g, x, 242.89, 257.3, 266, 190, 26)
-    ) {
-      return false;
-    }
-
-    const a = this.level.waypoints;
-    for (let k = 0; k < a.length - 1; k++) {
-      if (!this.clear(i, d, g, x, a[k].x, a[k].z, a[k + 1].x, a[k + 1].z, 12.6)) return false;
-    }
-    for (const w of (this.level.route.wallRuns ?? []) as any[]) {
-      for (const q of w.points as any[]) {
-        const qx = dnum(q[0]);
-        const qz = dnum(q[2]);
-        if (qx > i - 6 && qx < d + 6 && qz > g - 6 && qz < x + 6) return false;
-      }
-    }
-    for (const w of (this.level.route.grindRails ?? []) as any[]) {
-      for (const q of w.points as any[]) {
-        const qx = dnum(q[0]);
-        const qz = dnum(q[2]);
-        if (qx > i - 5.5 && qx < d + 5.5 && qz > g - 5.5 && qz < x + 5.5) return false;
-      }
-    }
-    const bays = (slots.yamanoteViaductBays ?? []) as any[];
-    for (let k = 0; k < bays.length; k++) {
-      const tp = bays[k].pos as number[];
-      if (dnum(tp[0]) > i - 13 && dnum(tp[0]) < d + 13 && dnum(tp[2]) > g - 13.5 && dnum(tp[2]) < x + 13.5) {
-        return false;
-      }
-      if (k < bays.length - 1) {
-        const np = bays[k + 1].pos as number[];
-        if (!this.clear(i, d, g, x, dnum(tp[0]), dnum(tp[2]), dnum(np[0]), dnum(np[2]), 12.2)) return false;
-      }
-    }
-    const river = (this.level.meta.shibuyaRiver?.points ?? []) as number[][];
-    for (let k = 0; k < river.length - 1; k++) {
-      if (!this.clear(i, d, g, x, dnum(river[k][0]), dnum(river[k][1]), dnum(river[k + 1][0]), dnum(river[k + 1][1]), 11)) {
-        return false;
-      }
-    }
-    for (const bb of this.bounds) {
-      if (d + 2.4 > bb[0] && i - 2.4 < bb[1] && x + 2.4 > bb[2] && g - 2.4 < bb[3]) return false;
-    }
-    for (const sb of (slots.shopfrontBlocks ?? []) as any[]) {
-      const tp = sb.pos as number[];
-      if (dnum(tp[0]) > i - 13.5 && dnum(tp[0]) < d + 13.5 && dnum(tp[2]) > g - 13.5 && dnum(tp[2]) < x + 13.5) {
-        return false;
-      }
-    }
-    return true;
   }
 }

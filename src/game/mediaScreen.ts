@@ -98,9 +98,9 @@ export class MediaScreen {
       s.restore();
     };
 
-    text('NEON', 76, '#FFFFFF', 168, 'Inter');
-    text('NEON SCRAMBLE', 41, '#38BDF8', 226, 'Inter');
-    text('ネオンスクランブル', 31, f > 0.5 ? '#FBBC05' : '#FF7A33', 272, 'NotoSansJP');
+    text('ASUNCIÓN', 70, '#FFFFFF', 168, 'Inter');
+    text('CENTRO VIVO', 41, '#38BDF8', 226, 'Inter');
+    text('PANTEÓN · COSTANERA · MERCADO 4', 24, f > 0.5 ? '#FBBC05' : '#FF7A33', 272, 'Inter');
 
     for (let e = 0; e < 4; e++) {
       const n = 11.5 + 3 * Math.sin(t * 5 + e * 1.4);

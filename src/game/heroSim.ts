@@ -213,19 +213,11 @@ interface BotOut {
 }
 
 function shortJa(ja: string): string {
-  return ja
-    .replaceAll('渋谷スクランブル交差点', '渋谷スクランブル')
-    .replaceAll('山手線高架', '山手線');
+  return ja;
 }
 
 function miniEn(en: string): string {
-  return en
-    .replace(/Shibuya Scramble Crossing/gi, 'Scramble')
-    .replace(/Yamanote Line Viaduct/gi, 'Yamanote Line')
-    .replace(/Meiji-dori · R246 Crossing/gi, 'R246 Crossing')
-    .replace(/Meiji-dori Ave/gi, 'Meiji-dori')
-    .replace(/Shibuya River Promenade/gi, 'Shibuya River')
-    .replace(/Shibuya Stream · Google Tokyo/gi, 'Google Tokyo');
+  return en;
 }
 
 export class HeroSim {
@@ -375,7 +367,7 @@ export class HeroSim {
     this.driftLoop = new Polyline3(loopPts);
 
     const b = (level.meta.googleTower as Record<string, any>).rooftopBeacon as number[];
-    this.rooftop = new THREE.Vector3(Number(b[0]), 22, Number(b[2]));
+    this.rooftop = new THREE.Vector3(Number(b[0]), Number(b[1] ?? 18), Number(b[2]));
 
     this.groundBarriers = this.barriers
       .filter((e) => Number(e.groundY ?? 0) <= 0.35)
@@ -464,14 +456,14 @@ export class HeroSim {
       if (ok && n < 0) {
         n = r;
       } else if (!ok && n >= 0) {
-        const a = n < 20 ? 78.0 : n;
-        const b = Math.min(r - 1, n < 20 ? 278.0 : 914.0);
+        const a = n < 20 ? 85.0 : n;
+        const b = Math.min(r - 1, t - 65.0);
         if (b - a >= 45) out.push([a, b]);
         n = -1;
       }
     }
     if (n >= 0) {
-      const b = Math.min(t - 20, 914.0);
+      const b = t - 65.0;
       if (b - n >= 45) out.push([n, b]);
     }
     return out;
@@ -764,26 +756,26 @@ export class HeroSim {
 
     const o = clamp(this.voltage / 15, 0, 1);
     const cm = clamp((this.state.combo - 1) / 11, 0, 1);
-    let c = 22.6 + o * 5.6 + cm * 4.2;
+    let c = 28.0 + o * 7.5 + cm * 5.5;
     if (this.activeRail >= 0) {
       const r = this.rails[this.activeRail];
       const n = r.u(this.s);
       c = r.isHero
-        ? lerp(36, 45.2, smoothstep(0, 0.85, n))
-        : lerp(32, 42, smoothstep(0, 1, n * n));
+        ? lerp(42, 54.0, smoothstep(0, 0.85, n))
+        : lerp(39, 51, smoothstep(0, 1, n * n));
     } else if (this.activeWall >= 0) {
       const w = this.walls[this.activeWall];
-      c = lerp(30, 39, smoothstep(0, 1, clamp((this.s - w.startS) / Math.max(1, w.endS - w.startS), 0, 1)));
+      c = lerp(36, 48, smoothstep(0, 1, clamp((this.s - w.startS) / Math.max(1, w.endS - w.startS), 0, 1)));
     } else if (this.activeTransfer >= 0) {
-      c = 33.5;
+      c = 41.0;
     } else if (this.finaleFlip) {
-      c = 18;
+      c = 21;
     } else if (this.stumbleTimer > 0) {
-      c = Math.max(16.5, c * 0.72);
+      c = Math.max(18.5, c * 0.72);
     } else if (this.move === SimMove.slide) {
-      c = Math.max(25, c + 0.8);
+      c = Math.max(30, c + 1.2);
     }
-    const l = clamp(c + this.boostBonus, 15.5, 45.8);
+    const l = clamp(c + this.boostBonus, 18.0, 58.0);
     const k = this.stumbleTimer > 0 ? 2.6 : l > this.speed ? 4.4 : 3.4;
     this.speed += (l - this.speed) * Math.min(1, dt * k);
     this.s = Math.min(this.spline.length, this.s + this.speed * dt);
@@ -1023,7 +1015,7 @@ export class HeroSim {
           this.voltage = Math.min(15, this.voltage + 1.2);
           if (!this.wallsDone.has(w.id)) {
             this.wallsDone.add(w.id);
-            this.popup('WALL RUN 2x');
+            this.popup('MURO 2x');
           }
           this.emit('wallRun', { index: wi, value: 1 });
           break;
@@ -1160,10 +1152,10 @@ export class HeroSim {
       this.emit('transfer', { py: this.y + 0.4 });
       const pts = this.award(
         'transfer',
-        String(t.data.label ?? 'TRANSFER'),
+        String(t.data.label ?? 'SALTO A RIEL'),
         Number(t.data.bonusPts ?? 1200),
       );
-      this.popup('WALL TO RAIL TRANSFER', pts);
+      this.popup('SALTO DE MURO A RIEL', pts);
     }
     return true;
   }
@@ -1191,13 +1183,13 @@ export class HeroSim {
     this.vy = 0;
     this.grounded = true;
     this.jumpCount = 0;
-    this.speed = Math.max(this.speed, r.isHero ? 36 : 32);
+    this.speed = Math.max(this.speed, r.isHero ? 42 : 39);
     this.trauma = Math.max(this.trauma, 0.18);
     this.voltage = Math.min(15, this.voltage + 1.4);
     this.emit('railGrind', { index: ri, value: 1 });
     if (!this.railsDone.has(r.id)) {
       this.railsDone.add(r.id);
-      this.popup(r.isHero ? 'GOOGLE LAUNCH RAIL 2x' : 'RAIL GRIND 2x');
+      this.popup(r.isHero ? 'RAMPA MERCADO 4 2x' : 'RIEL NEÓN 2x');
     }
   }
 
@@ -1205,7 +1197,7 @@ export class HeroSim {
     this.stumbles++;
     this.emit('stumble', { py: this.y + 0.5 });
     const a = this.speed;
-    this.speed = Math.max(15.5, a * 0.7);
+    this.speed = Math.max(18.0, a * 0.7);
     const loss = Math.max(0, Math.round((a - this.speed) * 3.6));
     this.voltage = Math.max(1.2, this.voltage - 2.5);
     this.state.combo = Math.max(1, Math.floor(this.state.combo * 0.5));
@@ -1218,7 +1210,7 @@ export class HeroSim {
       this.slideTimer = 0;
       if (this.grounded) this.move = SimMove.stumble;
     }
-    this.state.showCallout('STUMBLE!', {
+    this.state.showCallout('¡TROPIEZO!', {
       bonus: loss > 0 ? `-${loss} km/h` : '',
       accent: CalloutAccent.danger,
     });
@@ -1251,11 +1243,11 @@ export class HeroSim {
         this.voltage = Math.min(15, this.voltage + 3);
         this.state.combo = Math.min(12, this.state.combo + 1);
         this.boostBonus = Math.min(5.5, this.boostBonus + 2.4);
-        this.speed = clamp(this.speed + 1.8, 25, 45.8);
+        this.speed = clamp(this.speed + 2.2, 30, 58.0);
         this.trauma = Math.max(this.trauma, 0.18);
-        this.award('neon_slide', 'NEON SLIDE', 1500, false);
+        this.award('neon_slide', 'ARCO NEÓN', 1500, false);
         this.emit('neonSlide', { index: i });
-        this.state.showCallout('NEON SLIDE', {
+        this.state.showCallout('ARCO NEÓN', {
           bonus: '+1,500',
           accent: CalloutAccent.neonSlide,
         });
@@ -1319,12 +1311,12 @@ export class HeroSim {
         this.voltage = Math.min(15, this.voltage + 2);
         this.state.combo = Math.min(12, this.state.combo + 1);
         this.boostBonus = Math.min(5.5, this.boostBonus + 1.8);
-        this.speed = clamp(this.speed + 2.2, 24, 45.8);
+        this.speed = clamp(this.speed + 2.5, 29, 58.0);
         this.canRoofVault = true;
         this.trauma = Math.max(this.trauma, 0.2);
-        this.award('roof_vault', 'ROOF VAULT', 750, false);
+        this.award('roof_vault', 'SALTO TECHO', 750, false);
         this.emit('roofVault', { py: this.y + 0.15 });
-        this.state.showCallout('ROOF VAULT', {
+        this.state.showCallout('SALTO TECHO', {
           bonus: '+750',
           accent: CalloutAccent.vault,
         });
@@ -1339,9 +1331,9 @@ export class HeroSim {
         t.hoodCd = 1.05;
         t.nearMissCd = 3.2;
         this.state.combo = Math.max(1, this.state.combo - 1);
-        this.speed = Math.max(18, this.speed * 0.85);
+        this.speed = Math.max(20, this.speed * 0.85);
         this.trauma = Math.max(this.trauma, 0.3);
-        this.state.showCallout('HOOD BOUNCE', { accent: CalloutAccent.danger });
+        this.state.showCallout('REBOTE', { accent: CalloutAccent.danger });
         this.emit('carDeflect', { py: this.y + 0.45, value: 1 });
         this._deflectUntil = this.elapsed + Math.max(this.hitStop, 0.036);
       }
@@ -1372,16 +1364,16 @@ export class HeroSim {
         this.ringHit[i] = true;
         this.voltage = Math.min(15, this.voltage + Number(r.bonusKv ?? 2.5));
         this.state.combo = Math.min(12, this.state.combo + 1);
-        this.boostBonus = Math.min(5.5, this.boostBonus + 6.5 * 0.65);
-        this.speed = clamp(this.speed + 6.5 * 0.35, 27, 45.8);
+        this.boostBonus = Math.min(6.5, this.boostBonus + 6.5 * 0.65);
+        this.speed = clamp(this.speed + 6.5 * 0.35, 32, 58.0);
         this.trauma = Math.max(this.trauma, 0.22);
         this.hitStop = Math.max(this.hitStop, 0.024);
         const pts = this.award(
           'boost_ring',
-          String(r.label ?? 'BOOST RING'),
+          String(r.label ?? 'ANILLO TURBO'),
           Number(r.bonusPts ?? 400),
         );
-        this.popup('BOOST RING', pts, CalloutAccent.vault);
+        this.popup(String(r.label ?? 'ANILLO TURBO'), pts, CalloutAccent.vault);
         this.emit('boostRing', {
           px: Number(pos[0]),
           py: Number(pos[1]),
@@ -1407,15 +1399,19 @@ export class HeroSim {
       this.nearMisses++;
       this.voltage = Math.min(15, this.voltage + 2);
       this.state.combo = Math.min(12, this.state.combo + 1);
-      this.boostBonus = Math.min(5.5, this.boostBonus + 3.5 * 0.65);
-      this.speed = clamp(this.speed + 3.5 * 0.3, 24, 45.8);
+      this.boostBonus = Math.min(6.5, this.boostBonus + 3.5 * 0.65);
+      this.speed = clamp(this.speed + 3.5 * 0.3, 29, 58.0);
       this.trauma = Math.max(this.trauma, 0.18);
       const drift = t.type !== 'CrownComfortTaxi';
-      const pts = this.award('near_miss', drift ? 'TOKYO DRIFT NEAR MISS' : 'NEAR MISS TAXI', 500);
-      this.popup(drift ? 'TOKYO DRIFT NEAR MISS' : 'NEAR MISS', pts, CalloutAccent.gold);
+      const pts = this.award('near_miss', drift ? 'ROCE DRIFT' : 'ROCE TAXI', 500);
+      this.popup(drift ? 'ROCE DRIFT' : '¡ROCE!', pts, CalloutAccent.gold);
       this.emit('nearMiss', { py: this.y + 0.6, value: this.speed });
     }
-    if (this.s >= 8 && this.s <= 95 && this.y < 3.5) {
+    const distDriftCenter = Math.hypot(
+      this.x - Number(this.driftCenter[0]),
+      this.z - Number(this.driftCenter[2]),
+    );
+    if (distDriftCenter <= 46 && this.y < 3.5) {
       for (const c of this.drift) {
         if (c.nearMissCd > 0) continue;
         const dd = Math.hypot(c.x - this.x, c.z - this.z);
@@ -1424,10 +1420,10 @@ export class HeroSim {
         this.nearMisses++;
         this.voltage = Math.min(15, this.voltage + 2);
         this.state.combo = Math.min(12, this.state.combo + 1);
-        this.boostBonus = Math.min(5.5, this.boostBonus + 1.92);
-        this.speed = clamp(this.speed + 1.2, 24, 45.8);
-        const pts = this.award('near_miss', 'TOKYO DRIFT NEAR MISS', 600);
-        this.popup('TOKYO DRIFT NEAR MISS', pts, CalloutAccent.gold);
+        this.boostBonus = Math.min(6.5, this.boostBonus + 1.92);
+        this.speed = clamp(this.speed + 1.2, 29, 58.0);
+        const pts = this.award('near_miss', 'ROCE DRIFT PLAZA', 600);
+        this.popup('ROCE DRIFT PLAZA', pts, CalloutAccent.gold);
         this.emit('driftNearMiss', { py: 1.5, value: clamp(1 - dd / 11.5, 0.35, 1) });
       }
     }
@@ -1482,7 +1478,7 @@ export class HeroSim {
       if (dx * dx + dz * dz <= 1444) {
         this.bldgSignLit.add(t);
         this.corridorSigns++;
-        this.award('sign', String(n.sign ?? 'SHIBUYA'), 150);
+        this.award('sign', String(n.sign ?? 'ASUNCIÓN'), 150);
         this.emit('signIgnite');
         break;
       }
@@ -1513,10 +1509,10 @@ export class HeroSim {
     this.state.combo = Math.min(12, this.state.combo + 1);
     this.trauma = Math.max(this.trauma, 0.3);
     if (e === 5) {
-      this.award('google_tower', 'Google Shibuya Stream', 1500);
+      this.award('google_tower', 'Mercado Municipal N° 4', 1500);
     }
     if (this.state.googleLettersLit.every((x) => x)) {
-      this.state.showCallout('GOOGLE IGNITED!', { accent: CalloutAccent.google });
+      this.state.showCallout('¡MERCADO 4 ILUMINADO!', { accent: CalloutAccent.google });
     }
   }
 
@@ -1547,7 +1543,7 @@ export class HeroSim {
       this.yaw = Number((this.level.meta.googleTower as Record<string, any>).facingYaw);
       this.voltage = 15;
       this.trauma = Math.max(this.trauma, 0.36);
-      this.award('beacon', 'Rooftop Pin', 1000);
+      this.award('beacon', 'Meta Mercado 4', 1000);
       this.emit('routeComplete');
       this.state.enterFinale();
     }
@@ -1620,7 +1616,7 @@ export class HeroSim {
     } else if (this.move === SimMove.finaleOrbit || this.move === SimMove.skyDrop || this.speed < 10) {
       this.state.overchargeRatio = Math.max(0, this.state.overchargeRatio - 0.12);
     } else {
-      this.state.overchargeRatio = clamp((this.speed - 30) / 14, 0, 1);
+      this.state.overchargeRatio = clamp((this.speed - 36) / 18, 0, 1);
     }
     this.state.routeS = this.s;
     this.state.routeLength = this.spline.length;

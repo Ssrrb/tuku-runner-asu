@@ -120,8 +120,12 @@ export class WorldTextures {
     t.sidewalk = sw[0];
     t.sidewalkRough = sw[1];
 
-    t.wetAsphalt = wetRoughnessTex(isSoftwareGl ? 512 : 1024, aniso);
-    for (const ch of ['G', 'o', 'o', 'g', 'l', 'e']) {
+    t.wetAsphalt = wetRoughnessTex(
+      isSoftwareGl ? 512 : 1024,
+      aniso,
+      level.overview.bounds as Record<string, number>,
+    );
+    for (const ch of ['M', 'E', 'R', 'C', '4', '★']) {
       t.googleGlyphs.push(glyphTex(ch));
     }
     return t;
@@ -159,10 +163,10 @@ export class WorldTextures {
 
     const chars = [...text].filter((e) => e !== ' ');
     const o = 652 / Math.max(1, chars.length);
-    const latin = /^[A-Z ]+$/.test(text);
+    const latin = /^[A-ZÁÉÍÓÚÑ0-9 .°]+$/i.test(text);
     const size = Math.max(
-      latin ? 40 : 54,
-      Math.min(latin ? 82 : 108, Math.floor(o * (latin ? 0.84 : 0.82))),
+      latin ? 38 : 54,
+      Math.min(latin ? 78 : 108, Math.floor(o * (latin ? 0.84 : 0.82))),
     );
     for (let i = 0; i < chars.length; i++) {
       paintCentered(c, chars[i], size, 900, '#FFFFFF', 96, 58 + o * (i + 0.5), chars[i] === 'ー');
@@ -173,7 +177,7 @@ export class WorldTextures {
   }
 
   static wideBillboard(text: string, index: number): THREE.CanvasTexture {
-    const sub = index % 2 === 0 ? 'NEON SCRAMBLE' : 'ネオンスクランブル';
+    const sub = index % 2 === 0 ? 'ASUNCIÓN VIVO' : 'CENTRO HISTÓRICO';
     const key = `wide:${text}:${sub}`;
     const cached = WorldTextures.signCache.get(key);
     if (cached) return cached;
@@ -230,10 +234,10 @@ export class WorldTextures {
 
     const chars = [...text].filter((e) => e !== ' ');
     const a = 536 / Math.max(1, chars.length);
-    const latin = /^[A-Z ]+$/.test(text);
+    const latin = /^[A-ZÁÉÍÓÚÑ0-9 .°]+$/i.test(text);
     const size = Math.max(
-      latin ? 38 : 48,
-      Math.min(latin ? 86 : 96, Math.floor(a * (latin ? 0.84 : 0.82))),
+      latin ? 36 : 48,
+      Math.min(latin ? 80 : 96, Math.floor(a * (latin ? 0.84 : 0.82))),
     );
     for (let i = 0; i < chars.length; i++) {
       paintCentered(c, chars[i], size, 900, '#FFFFFF', 128, 54 + a * (i + 0.5), chars[i] === 'ー');
@@ -277,7 +281,7 @@ function paintCentered(
   c.save();
   c.translate(cx, cy);
   if (rotate) c.rotate(Math.PI / 2);
-  c.font = `${weight} ${size}px NotoSansJP, Inter, sans-serif`;
+  c.font = `${weight} ${size}px Inter, NotoSansJP, sans-serif`;
   c.fillStyle = color;
   c.textAlign = 'center';
   c.textBaseline = 'middle';
@@ -407,17 +411,26 @@ function glyphTex(ch: string): THREE.CanvasTexture {
   return configureTex(new THREE.CanvasTexture(canvas), true, 1, false) as THREE.CanvasTexture;
 }
 
-function wetRoughnessTex(n: number, aniso: number): THREE.DataTexture {
-  const metres = 1180.0;
+function wetRoughnessTex(
+  n: number,
+  aniso: number,
+  bounds?: Record<string, number>,
+): THREE.DataTexture {
+  const minX = Number(bounds?.minX ?? -1250);
+  const maxX = Number(bounds?.maxX ?? 1350);
+  const minZ = Number(bounds?.minZ ?? -1550);
+  const maxZ = Number(bounds?.maxZ ?? 1750);
+  const spanX = Math.max(100, maxX - minX);
+  const spanZ = Math.max(100, maxZ - minZ);
   const px = new Uint8Array(n * n * 4);
   const smooth = (e0: number, e1: number, x: number) => {
     const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
     return t * t * (3 - 2 * t);
   };
   for (let j = 0; j < n; j++) {
-    const wz = -590 + ((j + 0.5) / n) * metres;
+    const wz = minZ + ((j + 0.5) / n) * spanZ;
     for (let i = 0; i < n; i++) {
-      const wx = -590 + ((i + 0.5) / n) * metres;
+      const wx = minX + ((i + 0.5) / n) * spanX;
       let qx = wx * 0.028;
       let qz = wz * 0.028;
       let v = vn(qx, qz) * 0.44;
@@ -685,27 +698,30 @@ function groundTex(level: ShibuyaLevel, aniso: number): THREE.CanvasTexture {
     cv.stroke();
   };
 
+  for (const wp of (ov.waterPolygons as any[]) ?? []) {
+    fillPoly(ShibuyaLevel.pts(wp.points), '#132E52', '#265891', w(8));
+  }
   for (const park of (ov.parks as any[]) ?? []) {
     fillPoly(ShibuyaLevel.pts(park.points), '#1B3B2B', '#2A5E44', w(4));
   }
   const river = ov.river;
   if (river) {
     const rl = [ShibuyaLevel.pts(river.points)];
-    strokeLines(rl, '#1A3A63', w(52));
-    strokeLines(rl, '#26538A', w(28));
+    strokeLines(rl, '#1A3A63', w(42));
+    strokeLines(rl, '#26538A', w(24));
   }
   for (const st of (ov.stations as any[]) ?? []) {
     fillPoly(ShibuyaLevel.pts(st.points), '#222D3D', '#364963', w(3));
   }
   const roads = ov.roads as Record<string, any>;
   const rl = (k: string) => ShibuyaLevel.lines(roads[k]);
-  strokeLines(rl('pedestrian'), '#202A3A', w(7));
-  strokeLines(rl('local'), '#1D2634', w(18));
-  strokeLines(rl('local'), '#283447', w(12));
-  strokeLines(rl('secondary'), '#263348', w(30));
-  strokeLines(rl('secondary'), '#384862', w(21));
-  strokeLines(rl('arterial'), '#2B364A', w(42));
-  strokeLines(rl('arterial'), '#445572', w(31));
+  strokeLines(rl('pedestrian'), '#202A3A', w(6));
+  strokeLines(rl('local'), '#1D2634', w(11));
+  strokeLines(rl('local'), '#283447', w(7));
+  strokeLines(rl('secondary'), '#263348', w(17));
+  strokeLines(rl('secondary'), '#384862', w(12));
+  strokeLines(rl('arterial'), '#2B364A', w(25));
+  strokeLines(rl('arterial'), '#445572', w(18));
 
   const streets = level.streets;
   const poly = streets.scramblePolygon;
@@ -749,8 +765,8 @@ function groundTex(level: ShibuyaLevel, aniso: number): THREE.CanvasTexture {
     }
     cv.stroke();
   }
-  strokeLines(rl('expressway'), '#4A3B1E', w(52));
-  strokeLines(rl('expressway'), '#8E6E2B', w(34));
+  strokeLines(rl('expressway'), '#4A3B1E', w(30));
+  strokeLines(rl('expressway'), '#8E6E2B', w(20));
 
   return configureTex(new THREE.CanvasTexture(canvas), true, aniso, false) as THREE.CanvasTexture;
 }

@@ -99,9 +99,9 @@ export function HudOverlay({
               <ControlsStrip
                 textClass="text-[#CBD5E1]"
                 items={[
-                  { keys: ['A', 'D'], label: 'Lanes', slash: true },
-                  { keys: ['Space'], label: 'Jump / Roof Vault' },
-                  { keys: ['S'], label: 'Slide' },
+                  { keys: ['A', 'D'], label: 'Carriles', slash: true },
+                  { keys: ['Espacio'], label: 'Saltar / Techo' },
+                  { keys: ['S'], label: 'Deslizar' },
                 ]}
               />
             </GlassDock>
@@ -194,15 +194,15 @@ function TelemetryPill({ state, compact }: { state: GameState; compact: boolean 
 
       <div className="flex h-[50px] items-start">
         <TelemetryCell
-          label="SCORE"
+          label="PUNTAJE"
           value={GameState.formatInt(state.score)}
           minCh={6.4}
           padClass={cellPad}
         />
         <TelemetryCell
-          label={peak ? 'PEAK' : 'SPEED'}
+          label={peak ? 'MÁXIMA' : 'VELOCIDAD'}
           value={peak ? (peakKmh > 0 ? `${peakKmh} km/h` : '--') : `${speedKmh} km/h`}
-          minCh={7.4}
+          minCh={7.8}
           padClass={cellPad}
           valueClass={
             peak
@@ -213,7 +213,7 @@ function TelemetryPill({ state, compact }: { state: GameState; compact: boolean 
           }
         />
         <TelemetryCell
-          label="LIVES"
+          label="VIDAS"
           value={'●'.repeat(state.lives) + '○'.repeat(Math.max(0, GameState.maxLives - state.lives))}
           minCh={3.4}
           padClass={cellPad}
@@ -273,12 +273,12 @@ function TelemetryCell({
 function moveLabelFor(m: ParkourMove): string {
   switch (m) {
     case ParkourMove.pinBeacon:
-      return 'BOOST';
+      return 'IMPULSO';
     case ParkourMove.hoodBounce:
-      return 'BOUNCE';
+      return 'REBOTE';
     case ParkourMove.carDeflect:
     case ParkourMove.sideDeflect:
-      return 'DEFLECT';
+      return 'DESVÍO';
     default:
       return m;
   }
@@ -313,7 +313,7 @@ function MoveBadge({ move }: { move: ParkourMove }) {
 
   return (
     <span
-      className={`font-mono-tab inline-flex min-w-[92px] items-center justify-center rounded-full px-2.5 py-[5px] text-[12px] font-semibold leading-none tracking-[0.04em] transition-colors duration-140 ${cls}`}
+      className={`font-mono-tab inline-flex min-w-[104px] shrink-0 items-center justify-center whitespace-nowrap rounded-full px-2.5 py-[5px] text-[12px] font-semibold leading-none tracking-[0.04em] transition-colors duration-140 ${cls}`}
     >
       {moveLabelFor(move)}
     </span>
@@ -343,13 +343,13 @@ function ActionsPill({
           <button
             type="button"
             onClick={onToggleAutoPilot}
-            className={`font-ui inline-flex h-[34px] min-w-[84px] cursor-pointer items-center justify-center rounded-full ${pad} text-[13px] leading-none transition-all duration-150 hover:-translate-y-px active:scale-[0.97] ${
+            className={`font-ui inline-flex h-[34px] min-w-[88px] shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full ${pad} text-[13px] leading-none transition-all duration-150 hover:-translate-y-px active:scale-[0.97] ${
               auto
                 ? 'bg-[#FF6B1A]/[0.22] font-semibold text-[#FFB480] hover:bg-[#FF6B1A]/[0.30] hover:text-[#FFD1B0]'
                 : 'font-medium text-[#CBD5E1] hover:bg-white/[0.09] hover:text-[#F1F5F9]'
             }`}
           >
-            Auto-Pilot
+            Piloto Auto
           </button>
 
           <div className="mx-[3px] h-5 w-px bg-[#94A3B8]/[0.12]" />
@@ -357,7 +357,7 @@ function ActionsPill({
           <button
             type="button"
             onClick={onTogglePhoto}
-            className={`font-ui inline-flex h-[34px] cursor-pointer items-center justify-center gap-1.5 rounded-full ${pad} text-[13px] font-medium leading-none transition-all duration-150 hover:-translate-y-px active:scale-[0.97] ${
+            className={`font-ui inline-flex h-[34px] shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full ${pad} text-[13px] font-medium leading-none transition-all duration-150 hover:-translate-y-px active:scale-[0.97] ${
               state.photoMode
                 ? 'bg-[#FF6B1A]/[0.22] text-[#FFB480] hover:bg-[#FF6B1A]/[0.30] hover:text-[#FFD1B0]'
                 : 'text-[#CBD5E1] hover:bg-white/[0.09] hover:text-[#F1F5F9]'
@@ -366,7 +366,7 @@ function ActionsPill({
             <span className="opacity-92">
               <CameraIcon size={14} color="currentColor" />
             </span>
-            <span>Photo</span>
+            <span>Foto</span>
             <Kbd label="P" pill />
           </button>
         </>
@@ -375,8 +375,8 @@ function ActionsPill({
       <button
         type="button"
         onClick={onToggleMute}
-        aria-label={state.muted ? 'Unmute audio' : 'Mute audio'}
-        className={`inline-flex h-[34px] w-[34px] cursor-pointer items-center justify-center rounded-full transition-all duration-150 hover:-translate-y-px active:scale-[0.97] ${
+        aria-label={state.muted ? 'Activar audio' : 'Silenciar audio'}
+        className={`inline-flex h-[34px] w-[34px] shrink-0 cursor-pointer items-center justify-center rounded-full transition-all duration-150 hover:-translate-y-px active:scale-[0.97] ${
           state.muted
             ? 'text-[#94A3B8] hover:text-[#CBD5E1]'
             : 'text-[#E2E8F0] hover:bg-white/[0.09] hover:text-[#F1F5F9]'
@@ -471,7 +471,7 @@ function FinaleBanner({
 }) {
   const over = state.phase === AppPhase.gameOver;
   const lifeBonus =
-    state.finaleLifeBonus > 0 ? ` · +${GameState.formatInt(state.finaleLifeBonus)} lives` : '';
+    state.finaleLifeBonus > 0 ? ` · +${GameState.formatInt(state.finaleLifeBonus)} vidas` : '';
   const meta = `${Math.round(state.maxSpeedKmh)} km/h · ${GameState.formatRunTime(
     state.runTimeSec,
   )}${lifeBonus}`;
@@ -494,8 +494,8 @@ function FinaleBanner({
 
       <div className="flex flex-col items-start">
         <div className="flex items-center">
-          <span className="font-ui text-[11.5px] font-semibold leading-[1.1] tracking-[0.08em] text-[#94A3B8]">
-            {over ? 'GAME OVER' : 'SHIBUYA IGNITED'}
+          <span className="font-ui whitespace-nowrap text-[11.5px] font-semibold leading-[1.1] tracking-[0.08em] text-[#94A3B8]">
+            {over ? 'FIN DEL RECORRIDO' : '¡ASUNCIÓN ILUMINADA!'}
           </span>
           {!over && (
             <div className="ml-2.5 flex items-center gap-[5px]">
@@ -513,7 +513,7 @@ function FinaleBanner({
 
         <div className="mt-[3px] flex items-baseline gap-2">
           <span
-            className={`font-mono-tab font-bold leading-[1.1] tracking-[-0.01em] text-[#F1F5F9] ${
+            className={`font-mono-tab whitespace-nowrap font-bold leading-[1.1] tracking-[-0.01em] text-[#F1F5F9] ${
               narrow ? 'text-[18px]' : 'text-[19px]'
             }`}
           >
@@ -522,7 +522,7 @@ function FinaleBanner({
           <span className="font-mono-tab text-[14px] leading-[1.1] text-[#94A3B8] opacity-72">
             ·
           </span>
-          <span className="font-mono-tab text-[13px] font-medium leading-[1.1] tracking-[0.01em] text-[#CBD5E1]">
+          <span className="font-mono-tab whitespace-nowrap text-[13px] font-medium leading-[1.1] tracking-[0.01em] text-[#CBD5E1]">
             {meta}
           </span>
         </div>
@@ -533,11 +533,11 @@ function FinaleBanner({
       <button
         type="button"
         onClick={onPlayAgain}
-        className={`font-ui inline-flex h-9 cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-[#FF6B1A] to-[#FBBC04] font-bold leading-none text-[#07090E] transition-all duration-150 hover:-translate-y-px hover:from-[#FF823A] hover:to-[#FCD34D] active:scale-[0.97] ${
+        className={`font-ui inline-flex h-9 shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full bg-gradient-to-br from-[#FF6B1A] to-[#FBBC04] font-bold leading-none text-[#07090E] transition-all duration-150 hover:-translate-y-px hover:from-[#FF823A] hover:to-[#FCD34D] active:scale-[0.97] ${
           narrow ? 'px-3 text-[13px]' : 'px-[15px] text-[13.5px]'
         }`}
       >
-        Play Again
+        Jugar de nuevo
       </button>
 
       {state.demo && (
@@ -546,14 +546,14 @@ function FinaleBanner({
           <button
             type="button"
             onClick={onPhoto}
-            className={`font-ui inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-white/[0.08] font-medium leading-none text-[#F1F5F9] transition-all duration-150 hover:-translate-y-px hover:bg-white/[0.15] active:scale-[0.97] ${
+            className={`font-ui inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-white/[0.08] font-medium leading-none text-[#F1F5F9] transition-all duration-150 hover:-translate-y-px hover:bg-white/[0.15] active:scale-[0.97] ${
               narrow ? 'px-3 text-[13px]' : 'px-[15px] text-[13.5px]'
             }`}
           >
             <span className="opacity-92">
               <CameraIcon size={14} color="#F1F5F9" />
             </span>
-            <span>Photo Mode</span>
+            <span>Modo Foto</span>
             <Kbd label="P" pill />
           </button>
         </>
@@ -574,16 +574,16 @@ function PhotoModeBar({
   onResume: () => void;
 }) {
   const presets: { p: PhotoPreset; key: string; label: string }[] = [
-    { p: PhotoPreset.hero, key: '1', label: 'Hero' },
-    { p: PhotoPreset.scramble, key: '2', label: 'Scramble' },
-    { p: PhotoPreset.skyline, key: '3', label: 'Skyline' },
+    { p: PhotoPreset.hero, key: '1', label: 'Tuku' },
+    { p: PhotoPreset.scramble, key: '2', label: 'Palacio' },
+    { p: PhotoPreset.skyline, key: '3', label: 'Mercado 4' },
   ];
 
   return (
     <GlassDock strong className="flex h-12 items-center rounded-full pl-[18px] pr-2.5">
       <span className="h-2 w-2 shrink-0 rounded-full bg-[#FF6B1A] shadow-[0_0_10px_rgba(255,107,26,0.90)]" />
-      <span className="font-ui ml-2 text-[17.5px] font-bold leading-none tracking-[0.04em] text-[#F1F5F9]">
-        PHOTO MODE
+      <span className="font-ui ml-2 whitespace-nowrap text-[16.5px] font-bold leading-none tracking-[0.04em] text-[#F1F5F9]">
+        MODO FOTO
       </span>
       <div className="w-2.5" />
 
@@ -595,7 +595,7 @@ function PhotoModeBar({
               key={key}
               type="button"
               onClick={() => onPreset(p)}
-              className={`font-ui inline-flex h-[34px] cursor-pointer items-center justify-center gap-1.5 rounded-full px-[11px] text-[13px] leading-none transition-all duration-150 hover:-translate-y-px active:scale-[0.97] ${
+              className={`font-ui inline-flex h-[34px] shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-[11px] text-[13px] leading-none transition-all duration-150 hover:-translate-y-px active:scale-[0.97] ${
                 active
                   ? 'bg-[#FF6B1A]/[0.22] font-semibold text-[#FFB480] hover:bg-[#FF6B1A]/[0.30] hover:text-[#FFD1B0]'
                   : 'font-medium text-[#CBD5E1] hover:bg-white/[0.09] hover:text-[#F1F5F9]'
@@ -619,8 +619,8 @@ function PhotoModeBar({
       {!compact && (
         <>
           <div className="mx-[13px] h-5 w-px bg-[#94A3B8]/[0.12]" />
-          <span className="font-ui text-[12.5px] font-medium text-[#94A3B8]">
-            Drag to Orbit · Scroll to Zoom
+          <span className="font-ui whitespace-nowrap text-[12.5px] font-medium text-[#94A3B8]">
+            Arrastra para orbitar · Rueda para zoom
           </span>
         </>
       )}
@@ -630,9 +630,9 @@ function PhotoModeBar({
       <button
         type="button"
         onClick={onResume}
-        className="font-ui inline-flex h-[34px] cursor-pointer items-center justify-center gap-1.5 rounded-full bg-gradient-to-br from-[#FF6B1A] to-[#FBBC04] px-3.5 text-[13px] font-bold leading-none text-[#07090E] transition-all duration-150 hover:-translate-y-px hover:from-[#FF823A] hover:to-[#FCD34D] active:scale-[0.97]"
+        className="font-ui inline-flex h-[34px] shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-br from-[#FF6B1A] to-[#FBBC04] px-3.5 text-[13px] font-bold leading-none text-[#07090E] transition-all duration-150 hover:-translate-y-px hover:from-[#FF823A] hover:to-[#FCD34D] active:scale-[0.97]"
       >
-        <span>Resume</span>
+        <span>Reanudar</span>
         <Kbd
           label="P"
           pill

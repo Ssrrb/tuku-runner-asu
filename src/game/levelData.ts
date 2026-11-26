@@ -1,3 +1,11 @@
+import { buildAsuncionLevelJson, OsmSourceMode } from './asuncionRoute';
+import {
+  fetchOverpassAsuncion,
+  getCachedOverpassAsuncion,
+  loadBundledOsmAsuncion,
+  OverpassPayload,
+} from './overpassOsm';
+
 export interface XZ {
   readonly x: number;
   readonly z: number;
@@ -17,9 +25,17 @@ export interface RouteWaypoint {
 export class ShibuyaLevel {
   readonly raw: Record<string, any>;
   readonly waypoints: RouteWaypoint[];
+  readonly osmMode: OsmSourceMode;
+  readonly overpassError: string | null;
 
-  private constructor(raw: Record<string, any>) {
+  private constructor(
+    raw: Record<string, any>,
+    osmMode: OsmSourceMode,
+    overpassError: string | null,
+  ) {
     this.raw = raw;
+    this.osmMode = osmMode;
+    this.overpassError = overpassError;
     const wps = (this.route.waypoints as any[]) ?? [];
     this.waypoints = wps.map((w) => ({
       s: Number(w.s ?? 0),
@@ -33,13 +49,35 @@ export class ShibuyaLevel {
     }));
   }
 
-  static async load(): Promise<ShibuyaLevel> {
-    const res = await fetch('/assets/data/shibuya_level.json');
-    if (!res.ok) {
-      throw new Error(`Failed to load shibuya_level.json (${res.status})`);
+  static async load(
+    requestedMode: OsmSourceMode = 'bundled',
+    forceRefresh = false,
+  ): Promise<ShibuyaLevel> {
+    let payload: OverpassPayload | null = null;
+    let activeMode: OsmSourceMode = 'bundled';
+    let overpassError: string | null = null;
+
+    if (requestedMode === 'overpass') {
+      try {
+        payload = !forceRefresh
+          ? getCachedOverpassAsuncion() ?? (await fetchOverpassAsuncion(false))
+          : await fetchOverpassAsuncion(true);
+        activeMode = 'overpass';
+      } catch (err) {
+        overpassError =
+          err instanceof Error
+            ? err.message
+            : 'No se pudo sincronizar OpenStreetMap en vivo';
+        activeMode = 'bundled';
+      }
     }
-    const json = (await res.json()) as Record<string, any>;
-    return new ShibuyaLevel(json);
+
+    if (!payload) {
+      payload = await loadBundledOsmAsuncion();
+    }
+
+    const json = buildAsuncionLevelJson(payload, activeMode);
+    return new ShibuyaLevel(json, activeMode, overpassError);
   }
 
   get route(): Record<string, any> {

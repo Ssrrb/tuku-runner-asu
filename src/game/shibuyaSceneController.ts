@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { OsmSourceMode } from './asuncionRoute';
 import { createFxFrame, FxFrame, NeonFx } from './fx';
 import { AppPhase, CalloutAccent, GameState, PhotoPreset } from './gameState';
 import { GlbLibrary } from './glbLibrary';
@@ -127,13 +128,27 @@ export class ShibuyaSceneController {
     readonly soundFx: SoundFx,
   ) {}
 
+  private heroAlbedo: THREE.Texture | null = null;
+
+  private getOverviewView(): { cx: number; cz: number; y: number } {
+    const b = (this.level?.overview?.bounds ?? {}) as Record<string, number>;
+    const minX = Number(b.minX ?? -1250);
+    const maxX = Number(b.maxX ?? 1350);
+    const minZ = Number(b.minZ ?? -1550);
+    const maxZ = Number(b.maxZ ?? 1750);
+    const cx = (minX + maxX) * 0.5;
+    const cz = (minZ + maxZ) * 0.5;
+    const y = Math.max(maxX - minX, maxZ - minZ) * 0.72;
+    return { cx, cz, y };
+  }
+
   async initialize(renderer: THREE.WebGLRenderer, isSoftwareGl: boolean): Promise<void> {
-    this.state.setLoading(0.06, 'Loading Tuku Runner...');
-    this.level = await ShibuyaLevel.load();
-    this.state.setLoading(0.18, 'Loading Shibuya...');
+    this.state.setLoading(0.06, 'Cargando Tuku Runner...');
+    this.level = await ShibuyaLevel.load('bundled');
+    this.state.setLoading(0.18, 'Generando mapa de Asunción (OSM)...');
     this.sim = new HeroSim(this.level, this.state);
 
-    this.state.setLoading(0.3, 'Lighting Shibuya night sky...');
+    this.state.setLoading(0.3, 'Iluminando cielo nocturno de Asunción...');
     this.configureLighting(renderer);
 
     let loaded = 0;
@@ -142,12 +157,12 @@ export class ShibuyaSceneController {
       this.state.setLoading(0.32 + 0.06 * loaded, label);
     });
 
-    this.state.setLoading(0.66, 'Preparing Shibuya Crossing...');
+    this.state.setLoading(0.66, 'Preparando Centro Histórico y Costanera...');
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
     const tex = WorldTextures.create(this.level, maxAniso, isSoftwareGl);
     this.texDispose = tex;
 
-    this.state.setLoading(0.74, 'Building Shibuya streets...');
+    this.state.setLoading(0.74, 'Construyendo manzanas y calles de Asunción...');
     this.world = new ShibuyaWorld(this.level, this.sim.spline, tex, this.glb);
     this.world.buildCity();
     this.world.build();
@@ -157,33 +172,119 @@ export class ShibuyaSceneController {
     this.world.glbWorld.media?.update(0, 1.8, true);
     this.scene.add(this.world.root);
 
-    this.state.setLoading(0.8, 'Preparing Tuku...');
-    this.skyDome = buildSkyDome(1100);
+    this.state.setLoading(0.8, 'Preparando a Tuku...');
+    this.skyDome = buildSkyDome(2600);
     this.scene.add(this.skyDome);
 
     const albedo = await TukuBall.loadAlbedo();
+    this.heroAlbedo = albedo;
     this.hero = new TukuBall(albedo);
     this.hero.attach(this.world.root);
 
     this.beacon.name = 'GoogleBeaconLight';
-    this.beacon.position.set(245.5, 30.0, 256.4);
+    this.beacon.position.set(this.sim.rooftop.x, this.sim.rooftop.y + 8.0, this.sim.rooftop.z);
     this.world.root.add(this.beacon);
 
-    this.state.setLoading(0.86, 'Loading Tokyo street fleet...');
+    this.state.setLoading(0.86, 'Desplegando tránsito de Asunción...');
     this.buildTraffic();
     this.buildTrains();
     this.fx = new NeonFx(this.world.root);
 
-    this.state.setLoading(0.95, 'Placing Shibuya Stream...');
+    const ov = this.getOverviewView();
+    this.camPos.set(ov.cx, ov.y, ov.cz);
+    this.camTarget.set(ov.cx, 0, ov.cz);
+    this.springPos.copy(this.camPos);
+    this.springTgt.copy(this.camTarget);
+    this.state.routeLength = this.sim.spline.length;
+    this.state.setOsmStatus(
+      this.level.osmMode,
+      this.level.buildings.length,
+      false,
+      this.level.overpassError,
+    );
+
+    this.state.setLoading(0.95, 'Listo en el Panteón de los Héroes...');
     this.initialized = true;
-    this.state.setLoading(1.0, 'Shibuya ready');
+    this.state.setLoading(1.0, 'Asunción lista');
     await new Promise((r) => setTimeout(r, 200));
     this.state.finishLoading();
   }
 
+  async switchOsmSource(
+    mode: OsmSourceMode,
+    renderer: THREE.WebGLRenderer,
+    isSoftwareGl: boolean,
+    forceRefresh = false,
+  ): Promise<void> {
+    if (!this.initialized || this.state.osmSyncing) return;
+    this.state.setOsmStatus(this.level.osmMode, this.level.buildings.length, true, null);
+    try {
+      const nextLevel = await ShibuyaLevel.load(mode, forceRefresh);
+
+      // Tear down previous world meshes/textures cleanly before swapping
+      this.scene.remove(this.world.root);
+      this.world.dispose();
+      this.texDispose?.dispose();
+      this.fx?.dispose();
+      this.hero?.dispose();
+      for (const d of this.extraDisposables) d.dispose();
+      this.extraDisposables.length = 0;
+      this.taxiNodes.length = 0;
+      this.driftNodes.length = 0;
+      this.parked.length = 0;
+      this.carShadows.length = 0;
+      this.underglows.length = 0;
+      this.trains.length = 0;
+      this.bounce = null;
+
+      this.level = nextLevel;
+      this.sim = new HeroSim(this.level, this.state);
+
+      const maxAniso = renderer.capabilities.getMaxAnisotropy();
+      const tex = WorldTextures.create(this.level, maxAniso, isSoftwareGl);
+      this.texDispose = tex;
+
+      this.world = new ShibuyaWorld(this.level, this.sim.spline, tex, this.glb);
+      this.world.buildCity();
+      this.world.build();
+      this.world.glbWorld.buildSigns();
+      this.world.glbWorld.buildSignFaces();
+      await this.world.glbWorld.buildAraiLogo();
+      this.world.glbWorld.media?.update(0, 1.8, true);
+      this.scene.add(this.world.root);
+
+      const albedo = this.heroAlbedo ?? (await TukuBall.loadAlbedo());
+      this.heroAlbedo = albedo;
+      this.hero = new TukuBall(albedo);
+      this.hero.attach(this.world.root);
+
+      this.beacon.position.set(this.sim.rooftop.x, this.sim.rooftop.y + 8.0, this.sim.rooftop.z);
+      this.world.root.add(this.beacon);
+
+      this.buildTraffic();
+      this.buildTrains();
+      this.fx = new NeonFx(this.world.root);
+
+      this.state.routeLength = this.sim.spline.length;
+      this.state.setOsmStatus(
+        this.level.osmMode,
+        this.level.buildings.length,
+        false,
+        this.level.overpassError,
+      );
+    } catch (err) {
+      this.state.setOsmStatus(
+        this.level.osmMode,
+        this.level.buildings.length,
+        false,
+        err instanceof Error ? err.message : 'Error al sincronizar OpenStreetMap',
+      );
+    }
+  }
+
   private configureLighting(renderer: THREE.WebGLRenderer): void {
     this.scene.background = new THREE.Color('#091328');
-    this.scene.fog = new THREE.FogExp2('#182B4F', 3.2e-4);
+    this.scene.fog = new THREE.FogExp2('#182B4F', 2.0e-4);
 
     const hemi = new THREE.HemisphereLight('#7AA4E6', '#384B6B', 0.42);
     this.scene.add(hemi);
@@ -302,7 +403,9 @@ export class ShibuyaSceneController {
 
   private syncCarDecals(): void {
     const visible = this.mapsMorph > 0.03;
-    const glowOn = visible && Math.hypot(this.camPos.x - 4.5, this.camPos.z + 1) <= 190;
+    const dcx = Number(this.sim.driftCenter?.[0] ?? 0);
+    const dcz = Number(this.sim.driftCenter?.[2] ?? 0);
+    const glowOn = visible && Math.hypot(this.camPos.x - dcx, this.camPos.z - dcz) <= 220;
     let si = 0;
     let gi = 0;
     const place = (x: number, y: number, z: number, yaw: number, show: boolean, glow: string | null) => {
@@ -326,7 +429,8 @@ export class ShibuyaSceneController {
   }
 
   private buildTrains(): void {
-    const tracks = this.level.meta.yamanoteTracks as Record<string, any>;
+    const tracks = this.level.meta.yamanoteTracks as Record<string, any> | undefined;
+    if (!tracks?.outer || !tracks?.inner) return;
     for (let e = 0; e < 2; e++) {
       const raw = tracks[e === 0 ? 'outer' : 'inner'] as number[][];
       const pts: THREE.Vector3[] = raw.map((p) => new THREE.Vector3(Number(p[0]), Number(p[1]), Number(p[2])));
@@ -370,11 +474,12 @@ export class ShibuyaSceneController {
   }
 
   private syncTrains(dt: number): void {
+    if (this.trains.length === 0) return;
     const minD = 345.0;
     const maxD = 640.0;
     const base = 8.2;
     const spacing = 15.4;
-    const deckY = Number((this.level.meta.yamanoteTracks as any).deckY);
+    const deckY = Number((this.level.meta.yamanoteTracks as any)?.deckY ?? 7.5);
 
     for (const n of this.trains) {
       const total = n.path.length;
@@ -986,11 +1091,11 @@ export class ShibuyaSceneController {
     if (
       !this.state.photoMode &&
       playing &&
-      f.speed >= 34.72 &&
+      f.speed >= 42.0 &&
       this.sim.move !== SimMove.finaleOrbit &&
       this.sim.move !== SimMove.skyDrop
     ) {
-      const i = clamp((f.speed - 34.72) / 10.5, 0, 1);
+      const i = clamp((f.speed - 42.0) / 14.0, 0, 1);
       const r = f.overcharge;
       const a = r > 0.15 ? clamp((r - 0.15) / 0.85, 0, 1) : 0;
       sl = clamp(Math.max(i * 0.42, a), 0, 1);
@@ -1043,8 +1148,9 @@ export class ShibuyaSceneController {
       return;
     }
     if (this.state.phase === AppPhase.loading || this.state.phase === AppPhase.mapsTitle) {
-      this.camPos.set(68, 435, 68);
-      this.camTarget.set(68, 0, 68);
+      const ov = this.getOverviewView();
+      this.camPos.set(ov.cx, ov.y, ov.cz);
+      this.camTarget.set(ov.cx, 0, ov.cz);
       this.camUp.set(0, 0, -1);
       this.camFov = 54;
       this.camRoll = 0;
@@ -1107,6 +1213,7 @@ export class ShibuyaSceneController {
 
     const w = this.sim.dropClock;
     if (this.state.phase === AppPhase.skyDrop || w < 3.5) {
+      const ov = this.getOverviewView();
       let nx: number;
       let ny: number;
       let nz: number;
@@ -1118,12 +1225,12 @@ export class ShibuyaSceneController {
       let fv = 60;
       if (w < 0.9) {
         const e = ShibuyaSceneController.qs(w / 0.9);
-        nx = lerp(68, h.x - now.tx * 9.5, e);
-        ny = lerp(435, 285, e);
-        nz = lerp(68, h.z - now.tz * 9.5, e);
-        ox = lerp(68, h.x + now.tx * 12, e);
+        nx = lerp(ov.cx, h.x - now.tx * 9.5, e);
+        ny = lerp(ov.y, 285, e);
+        nz = lerp(ov.cz, h.z - now.tz * 9.5, e);
+        ox = lerp(ov.cx, h.x + now.tx * 12, e);
         oy = lerp(0, Math.max(0, h.y - 45), e);
-        oz = lerp(68, h.z + now.tz * 12, e);
+        oz = lerp(ov.cz, h.z + now.tz * 12, e);
         const p = e;
         const m = e - 1;
         const hh = Math.max(1e-4, Math.hypot(p, m));
@@ -1167,14 +1274,6 @@ export class ShibuyaSceneController {
       }
       this.springPos.set(nx, ny, nz);
       this.springTgt.set(ox, oy, oz);
-      const tt = 1 - ShibuyaSceneController.sStep(0, 0.3, clamp(w / 3.5, 0, 1));
-      if (tt > 1e-4) {
-        nx += (50 - 68) * tt;
-        ny += (515 - 435) * tt;
-        nz += 46 * tt;
-        ox += (50 - 68) * tt;
-        oz += 46 * tt;
-      }
       this.camPos.set(nx + sx, ny + sy, nz);
       this.camTarget.set(ox, oy, oz);
       this.camFov = fv;
@@ -1205,15 +1304,19 @@ export class ShibuyaSceneController {
 
   private presetCamera(p: PhotoPreset): { pos: [number, number, number]; tgt: [number, number, number]; fov: number } {
     switch (p) {
-      case PhotoPreset.scramble:
-        return { pos: [-72, 26, 22], tgt: [-10, 4.5, -18], fov: 54 };
+      case PhotoPreset.scramble: {
+        const pal = (this.level.meta.asuncionLandmarks as Record<string, any>)?.palacio;
+        const px = Number(pal?.x ?? -790);
+        const pz = Number(pal?.z ?? -960);
+        return { pos: [px - 44, 24, pz + 38], tgt: [px, 11, pz], fov: 54 };
+      }
       case PhotoPreset.skyline: {
         const gt = this.level.meta.googleTower as Record<string, any>;
         const e = gt.signCenter as number[];
         const yaw = Number(gt.facingYaw);
         return {
-          pos: [Number(e[0]) + Math.sin(yaw - 0.12) * 38, 29, Number(e[2]) + Math.cos(yaw - 0.12) * 38],
-          tgt: [253, 24.5, 236],
+          pos: [Number(e[0]) + Math.sin(yaw - 0.18) * 44, 30, Number(e[2]) + Math.cos(yaw - 0.18) * 44],
+          tgt: [Number(e[0]), Number(e[1] ?? 24), Number(e[2])],
           fov: 54,
         };
       }

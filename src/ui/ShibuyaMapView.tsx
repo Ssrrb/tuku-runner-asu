@@ -2,9 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { ShibuyaLevel, XZ } from '../game/levelData';
 
 const TEX = 4096;
-const BASE_PX_PER_METER = 1.373;
-const CENTER_X = 50.0;
-const CENTER_Z = 115.0;
 
 interface PolyPt {
   x: number;
@@ -200,7 +197,8 @@ function buildMapCache(level: ShibuyaLevel): MapCache {
 
   const routeLines: XZ[][] = [level.waypoints.map((w) => ({ x: w.x, z: w.z }))];
   const streaks: Streak[] = [];
-  const rails = ov.rails as Record<string, any>;
+  const rails = (ov.rails as Record<string, any>) ?? {};
+  const roads = (ov.roads as Record<string, any>) ?? {};
 
   const addStreaks = (
     lines: XZ[][],
@@ -227,11 +225,10 @@ function buildMapCache(level: ShibuyaLevel): MapCache {
     }
   };
 
-  addStreaks(ShibuyaLevel.lines(rails.metro), '216, 200, 255', 520, 14, 2, 500);
-  addStreaks(ShibuyaLevel.lines(rails.inokashira), '214, 243, 255', 520, 14, 2, 300);
-  addStreaks(ShibuyaLevel.lines(rails.ginza), '255, 235, 194', 520, 14, 2, 300);
-  addStreaks(ShibuyaLevel.lines(rails.yamanote), '217, 255, 227', 560, 14, 2, 500);
-  addStreaks(routeLines, '255, 255, 255', 640, 22, 10, 100);
+  addStreaks(ShibuyaLevel.lines(roads.arterial), '56, 189, 248', 420, 10, 2, 220);
+  addStreaks(ShibuyaLevel.lines(roads.expressway), '251, 191, 36', 480, 12, 2, 180);
+  addStreaks(ShibuyaLevel.lines(rails.yamanote), '110, 231, 183', 440, 10, 2, 220);
+  addStreaks(routeLines, '255, 255, 255', 560, 16, 12, 100);
 
   const offscreen = document.createElement('canvas');
   offscreen.width = TEX;
@@ -309,7 +306,17 @@ function buildMapCache(level: ShibuyaLevel): MapCache {
     }
   }
 
-  // River
+  // Water Polygons (Bahía de Asunción) + fallback river
+  for (const wp of (ov.waterPolygons as any[]) ?? []) {
+    const pts = ShibuyaLevel.pts(Array.isArray(wp) ? wp : wp?.points);
+    if (pts.length < 3) continue;
+    tracePoly(pts);
+    ctx.fillStyle = '#112A4A';
+    ctx.fill();
+    ctx.strokeStyle = '#1F4E82';
+    ctx.lineWidth = 6;
+    ctx.stroke();
+  }
   const river = ShibuyaLevel.pts((ov.river as any)?.points);
   if (river.length >= 2) {
     strokeLines([river], '#1A3A63', 52);
@@ -352,19 +359,18 @@ function buildMapCache(level: ShibuyaLevel): MapCache {
   }
 
   // Roads
-  const roads = ov.roads as Record<string, any>;
   const ped = ShibuyaLevel.lines(roads.pedestrian);
   const local = ShibuyaLevel.lines(roads.local);
   const secondary = ShibuyaLevel.lines(roads.secondary);
   const arterial = ShibuyaLevel.lines(roads.arterial);
   const expressway = ShibuyaLevel.lines(roads.expressway);
-  strokeLines(ped, '#202A3A', 7);
-  strokeLines(local, '#1D2634', 18);
-  strokeLines(local, '#283447', 12);
-  strokeLines(secondary, '#263348', 30);
-  strokeLines(secondary, '#384862', 21);
-  strokeLines(arterial, '#2B364A', 42);
-  strokeLines(arterial, '#445572', 31);
+  strokeLines(ped, '#202A3A', 6);
+  strokeLines(local, '#1D2634', 12);
+  strokeLines(local, '#283447', 8);
+  strokeLines(secondary, '#263348', 20);
+  strokeLines(secondary, '#384862', 13);
+  strokeLines(arterial, '#2B364A', 28);
+  strokeLines(arterial, '#445572', 19);
 
   // Scramble plaza + crosswalk stripes
   const scramble = ShibuyaLevel.pts(level.streets.scramblePolygon);
@@ -402,28 +408,31 @@ function buildMapCache(level: ShibuyaLevel): MapCache {
     ctx.stroke();
   }
 
-  strokeLines(expressway, '#4A3B1E', 52);
-  strokeLines(expressway, '#8E6E2B', 34);
-  strokeLines(expressway, '#C59F47', 4, [24, 20]);
+  strokeLines(expressway, '#4A3B1E', 34);
+  strokeLines(expressway, '#8E6E2B', 22);
+  strokeLines(expressway, '#C59F47', 3, [20, 16]);
 
   const yamanote = ShibuyaLevel.lines(rails.yamanote);
   strokeLines(ShibuyaLevel.lines(rails.metro), '#8B5CF6', 8, [16, 12]);
   strokeLines(ShibuyaLevel.lines(rails.inokashira), '#38BDF8', 9, [20, 12]);
   strokeLines(ShibuyaLevel.lines(rails.ginza), '#F59E0B', 10, [22, 12]);
-  strokeLines(yamanote, '#173D24', 18);
-  strokeLines(yamanote, '#34A853', 11, [26, 12]);
+  if (yamanote.length > 0) {
+    strokeLines(yamanote, '#173D24', 12);
+    strokeLines(yamanote, '#34A853', 7, [22, 12]);
+  }
 
-  strokeLines(arterial, 'rgba(56, 189, 248, 0.20)', 22);
-  strokeLines(secondary, 'rgba(56, 189, 248, 0.14)', 12);
-  strokeLines(routeLines, 'rgba(56, 189, 248, 0.34)', 56);
-  strokeLines(routeLines, 'rgba(255, 255, 255, 0.88)', 28);
-  strokeLines(routeLines, '#4285F4', 20);
-  strokeLines(routeLines, '#93C5FD', 6);
+  strokeLines(arterial, 'rgba(56, 189, 248, 0.22)', 15);
+  strokeLines(secondary, 'rgba(56, 189, 248, 0.14)', 9);
+  strokeLines(routeLines, 'rgba(56, 189, 248, 0.34)', 42);
+  strokeLines(routeLines, 'rgba(255, 255, 255, 0.88)', 21);
+  strokeLines(routeLines, '#4285F4', 14);
+  strokeLines(routeLines, '#93C5FD', 5);
 
   const fbPos = (level.route.finalBeacon as any)?.pos as number[] | undefined;
+  const lastWp = level.waypoints[level.waypoints.length - 1];
   const finalBeacon: XZ = fbPos
     ? { x: Number(fbPos[0]), z: Number(fbPos[2]) }
-    : { x: 242.89, z: 257.3 };
+    : { x: lastWp?.x ?? 650, z: lastWp?.z ?? 1400 };
   const bt = { x: d(finalBeacon.x), y: f(finalBeacon.z) };
   ctx.fillStyle = 'rgba(66, 133, 244, 0.25)';
   ctx.beginPath();
@@ -485,6 +494,7 @@ function paintLabels(
   const a = (py: number) => minZ + (py / TEX) * spanZ;
   const dX = TEX / spanX;
   const dZ = TEX / spanZ;
+  void yamanote;
 
   const expSegs: number[][] = [];
   for (const l of expressway) {
@@ -492,26 +502,6 @@ function paintLabels(
       expSegs.push([l[i].x, l[i].z, l[i + 1].x, l[i + 1].z]);
     }
   }
-  const yamSegs: number[][] = [];
-  for (const l of yamanote) {
-    for (let i = 0; i < l.length - 1; i++) {
-      yamSegs.push([l[i].x, l[i].z, l[i + 1].x, l[i + 1].z]);
-    }
-  }
-
-  const expZ = (x: number): number => {
-    let best = -Infinity;
-    for (const r of expSegs) {
-      const lo = Math.min(r[0], r[2]);
-      const hi = Math.max(r[0], r[2]);
-      if (x >= lo - 2 && x <= hi + 2 && Math.abs(r[2] - r[0]) > 0.001) {
-        const t = Math.max(0, Math.min(1, (x - r[0]) / (r[2] - r[0])));
-        const z = r[1] + (r[3] - r[1]) * t;
-        if (z > best) best = z;
-      }
-    }
-    return Number.isFinite(best) ? best : 259 - x * 0.4;
-  };
 
   const expDist = (x: number, z: number): number => {
     let best = Infinity;
@@ -528,35 +518,15 @@ function paintLabels(
     return Math.sqrt(best);
   };
 
-  const yamX = (z: number): number => {
-    let best = Infinity;
-    for (const r of yamSegs) {
-      const lo = Math.min(r[1], r[3]);
-      const hi = Math.max(r[1], r[3]);
-      if (z >= lo - 2 && z <= hi + 2 && Math.abs(r[3] - r[1]) > 0.001) {
-        const t = Math.max(0, Math.min(1, (z - r[1]) / (r[3] - r[1])));
-        const x = r[0] + (r[2] - r[0]) * t;
-        if (x < best) best = x;
-      }
-    }
-    return Number.isFinite(best) ? best : 154;
-  };
-
   const placed: PolyPt[][] = [];
   const routeBoxes: PolyPt[][] = [];
   const reserve = (x0: number, y0: number, x1: number, y1: number) => {
     placed.push(rectQuad(x0, y0, x1, y1));
   };
 
-  const pe = d(-416.5);
-  const me = d(516.5);
-  const fTop = f(-148.4);
-  const he = f(376.4);
-
   const nearViewEdge = (q: PolyPt[]): boolean => {
     const r = quadBounds(q);
-    if (!(r.right > pe && r.left < me) || !(r.bottom > fTop && r.top < he)) return false;
-    return r.left < pe + 32 || r.right > me - 32 || r.top < fTop + 32 || r.bottom > he - 32;
+    return r.left < 90 || r.right > TEX - 90 || r.top < 90 || r.bottom > TEX - 90;
   };
 
   const collides = (q: PolyPt[], gap: number, avoidRoute: boolean): boolean => {
@@ -574,26 +544,22 @@ function paintLabels(
 
   const route = level.waypoints;
   const start = route.length > 0 ? route[0] : null;
-  const se = d(start?.x ?? -48);
-  const ce = f(start?.z ?? -5.2);
-  reserve(se - 92, ce - 92, se + 92, ce + 92);
-  reserve(beacon.x - 108, beacon.y - 108, beacon.x + 108, beacon.y + 108);
-  reserve(d(-22), f(-22), d(36), f(22));
-  reserve(d(-144), f(251), d(244), f(368));
-  reserve(d(-412), f(336), d(-238), f(376));
-  const districtAvoid = rectQuad(d(-302), f(-148), d(-124), f(-112));
+  const se = d(start?.x ?? -560);
+  const ce = f(start?.z ?? -410);
+  reserve(se - 78, ce - 78, se + 78, ce + 78);
+  reserve(beacon.x - 92, beacon.y - 92, beacon.x + 92, beacon.y + 92);
 
   for (let e = 0; e < route.length - 1; e++) {
     const t = route[e];
     const n = route[e + 1];
     const rx = n.x - t.x;
     const rz = n.z - t.z;
-    const steps = Math.max(1, Math.ceil(Math.hypot(rx, rz) / 14));
+    const steps = Math.max(1, Math.ceil(Math.hypot(rx, rz) / 28));
     for (let i = 0; i <= steps; i++) {
       const u = i / steps;
       const ox = d(t.x + rx * u);
       const oy = f(t.z + rz * u);
-      routeBoxes.push(rectQuad(ox - 28, oy - 28, ox + 28, oy + 28));
+      routeBoxes.push(rectQuad(ox - 24, oy - 24, ox + 24, oy + 24));
     }
   }
 
@@ -663,15 +629,7 @@ function paintLabels(
       ctx.fillText(txt, 0, dy);
     };
 
-    if (s === '3') {
-      const e = size * 0.46;
-      drawRoundedRectPath(ctx, -e, -e, e * 2, e * 2, size * 0.18);
-      ctx.fillStyle = '#D97706';
-      ctx.fill();
-      ctx.lineWidth = Math.max(2.5, size * 0.085);
-      ctx.stroke();
-      label('3', Math.round(size * 0.5), '#FFFFFF');
-    } else if (s === '305') {
+    if (s === 'M4' || s === '305') {
       const t = size * 0.62;
       const n = size * 0.5;
       ctx.beginPath();
@@ -686,9 +644,9 @@ function paintLabels(
       ctx.fill();
       ctx.lineWidth = Math.max(2.5, size * 0.08);
       ctx.stroke();
-      label('305', Math.round(size * 0.44), '#0B1220');
-    } else if (s === '246') {
-      const t = size * 0.54;
+      label(s, Math.round(size * 0.42), '#0B1220');
+    } else if (s.startsWith('PY') || s === '246') {
+      const t = size * 0.58;
       ctx.beginPath();
       ctx.moveTo(-t * 0.88, -t * 0.58);
       ctx.quadraticCurveTo(0, -t * 0.96, t * 0.88, -t * 0.58);
@@ -699,24 +657,24 @@ function paintLabels(
       ctx.fill();
       ctx.lineWidth = Math.max(2.5, size * 0.085);
       ctx.stroke();
-      label('246', Math.round(size * 0.4), '#FFFFFF', -size * 0.04);
-    } else if (s === 'LOOP') {
+      label(s, Math.round(size * 0.34), '#FFFFFF', -size * 0.03);
+    } else if (s === 'COST' || s === 'LOOP') {
       const t = size * 0.72;
       const n = size * 0.44;
       drawRoundedRectPath(ctx, -t, -n, t * 2, n * 2, n);
-      ctx.fillStyle = '#16A34A';
+      ctx.fillStyle = s === 'COST' ? '#0284C7' : '#16A34A';
       ctx.fill();
       ctx.lineWidth = Math.max(2.5, size * 0.075);
       ctx.stroke();
-      label('LOOP', Math.round(size * 0.36), '#FFFFFF');
+      label(s, Math.round(size * 0.34), '#FFFFFF');
     } else {
-      const t = size * 0.46;
-      drawRoundedRectPath(ctx, -t, -t, t * 2, t * 2, size * 0.14);
+      const t = size * 0.52;
+      drawRoundedRectPath(ctx, -t, -t * 0.82, t * 2, t * 1.64, size * 0.16);
       ctx.fillStyle = '#047857';
       ctx.fill();
       ctx.lineWidth = Math.max(2.5, size * 0.08);
       ctx.stroke();
-      label(s, Math.round(size * 0.46), '#FFFFFF');
+      label(s, Math.round(size * 0.34), '#FFFFFF');
     }
     ctx.restore();
   };
@@ -765,12 +723,7 @@ function paintLabels(
             const mid = k(cx);
             const e = k(cx + w * 0.45);
             const az = a(cy);
-            if (
-              expDist(n, az) < 16 ||
-              expDist(mid, az) < 16 ||
-              expDist(e, az) < 16 ||
-              (kind === 'google_hq' && (n < yamX(az) + 32 || e > 396))
-            ) {
+            if (expDist(n, az) < 16 || expDist(mid, az) < 16 || expDist(e, az) < 16) {
               continue;
             }
           }
@@ -797,39 +750,22 @@ function paintLabels(
     } else if (isDistrict) {
       const w = tw + 18;
       const hh = h + 12;
-      const ox = (w * 0.5) / dX;
-      const oz = (hh * 0.5) / dZ;
-      const southOfExpy = Number(t.z) > expZ(Number(t.x)) + 4;
       let at: PolyPt | null = null;
-      for (const strict of [true, false]) {
-        for (const g of grid) {
-          const cx = r + g[0];
-          const cy = i + g[1];
-          const mx = k(cx);
-          const mz = a(cy);
-          if (southOfExpy) {
-            const top = mz - oz;
-            const x0 = mx - ox;
-            const x1 = mx + ox;
-            const yx = yamX(mz);
-            if (x1 > (strict ? yx - 5.5 : 168)) continue;
-            if (top < expZ(x0) + 6.2 || top < expZ(mx) + 6.2 || top < expZ(x1) + 6.2) continue;
-          }
-          const q = rectQuad(cx - w * 0.5, cy - hh * 0.5, cx + w * 0.5, cy + hh * 0.5);
-          if (strict && satOverlap(q, districtAvoid, 4)) continue;
-          if (collides(q, 6, true)) continue;
-          at = { x: cx, y: cy };
-          break;
-        }
-        if (at) break;
+      for (const g of grid) {
+        const cx = r + g[0];
+        const cy = i + g[1];
+        const q = rectQuad(cx - w * 0.5, cy - hh * 0.5, cx + w * 0.5, cy + hh * 0.5);
+        if (collides(q, 6, true)) continue;
+        at = { x: cx, y: cy };
+        break;
       }
       if (!at) continue;
       reserve(at.x - w * 0.5, at.y - hh * 0.5, at.x + w * 0.5, at.y + hh * 0.5);
       drawOutlined(text, at.x, at.y, h, weight, 'rgba(164, 184, 210, 0.78)');
     } else if (rotated) {
       const plainTransit = isTransit && !hasShield;
-      const shieldBox = hasShield ? (shield === 'LOOP' ? 36 : 38) : 0;
-      const shieldW = hasShield ? (shield === 'LOOP' ? 56 : 48) : 0;
+      const shieldBox = hasShield ? 38 : 0;
+      const shieldW = hasShield ? 58 : 0;
       const shieldGap = hasShield ? 10 : 0;
       const w = (hasShield ? shieldW + shieldGap : plainTransit ? 24 : 0) + tw + 14;
       const hh = Math.max(h + 10, hasShield ? shieldBox + 4 : h + 10);
@@ -973,33 +909,33 @@ function paintRings(ctx: CanvasRenderingContext2D, cache: MapCache, time: number
     ctx.stroke();
   };
 
-  // Scramble start
-  ring(startX, startY, 127, `rgba(226, 210, 170, ${(0.62 + 0.1 * pulse).toFixed(3)})`, 16);
-  ring(startX, startY, 58, 'rgba(120, 178, 235, 0.45)', 7);
-  ring(startX, startY, 36, 'rgba(240, 160, 50, 0.9)', 5);
+  // Start (Panteón de los Héroes)
+  ring(startX, startY, 96, `rgba(226, 210, 170, ${(0.62 + 0.1 * pulse).toFixed(3)})`, 14);
+  ring(startX, startY, 48, 'rgba(120, 178, 235, 0.45)', 6);
+  ring(startX, startY, 30, 'rgba(240, 160, 50, 0.9)', 5);
 
   ctx.fillStyle = 'rgba(255, 236, 214, 0.35)';
   ctx.beginPath();
-  ctx.arc(startX, startY, 38, 0, Math.PI * 2);
+  ctx.arc(startX, startY, 32, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = '#FFF1E2';
   ctx.beginPath();
-  ctx.arc(startX, startY, 15, 0, Math.PI * 2);
+  ctx.arc(startX, startY, 13, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.fillStyle = '#FF9A4D';
   ctx.beginPath();
-  ctx.arc(startX, startY, 7, 0, Math.PI * 2);
+  ctx.arc(startX, startY, 6, 0, Math.PI * 2);
   ctx.fill();
 
-  // Google beacon
-  ring(bx, by, 120, `rgba(110, 165, 245, ${(0.72 + 0.12 * pulse).toFixed(3)})`, 13);
-  ring(bx, by, 70, 'rgba(222, 168, 205, 0.6)', 9);
+  // Finish beacon (Mercado 4)
+  ring(bx, by, 96, `rgba(110, 165, 245, ${(0.72 + 0.12 * pulse).toFixed(3)})`, 12);
+  ring(bx, by, 56, 'rgba(222, 168, 205, 0.6)', 8);
 
   ctx.fillStyle = 'rgba(255, 190, 170, 0.25)';
   ctx.beginPath();
-  ctx.arc(bx, by, 32, 0, Math.PI * 2);
+  ctx.arc(bx, by, 28, 0, Math.PI * 2);
   ctx.fill();
 }
 
@@ -1026,7 +962,6 @@ export function ShibuyaMapView({ level, time }: { level: ShibuyaLevel; time: num
       mapCacheStore.set(level, cache);
     }
     if (!cache) {
-      // Render base fill immediately while fonts resolve
       const ctx = canvas.getContext('2d');
       if (ctx) {
         ctx.fillStyle = '#131A25';
@@ -1050,13 +985,17 @@ export function ShibuyaMapView({ level, time }: { level: ShibuyaLevel; time: num
 
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const s = Math.min(w / 1280, h / 720);
-    const k = BASE_PX_PER_METER * s;
+    const centerX = (cache.minX + cache.maxX) * 0.5;
+    const centerZ = (cache.minZ + cache.maxZ) * 0.5 + 80;
+    const k = Math.max(
+      w / Math.max(1, cache.spanX * 0.96),
+      h / Math.max(1, cache.spanZ * 0.96),
+    ) * 0.84;
 
     ctx.fillStyle = '#131A25';
     ctx.fillRect(0, 0, w, h);
 
-    ctx.translate(w / 2 - CENTER_X * k, h / 2 - CENTER_Z * k);
+    ctx.translate(w / 2 - centerX * k, h / 2 - centerZ * k);
     ctx.scale(k, k);
     ctx.translate(cache.minX, cache.minZ);
     ctx.scale(cache.spanX / TEX, cache.spanZ / TEX);

@@ -32,20 +32,20 @@ export function LeaderboardPanel({ score, boardPromise }: LeaderboardPanelProps)
       <div className="flex flex-col items-stretch">
         <div className="px-2 pb-2">
           <span className="font-ui block text-[11.5px] font-semibold leading-[1.1] tracking-[0.08em] text-[#94A3B8]">
-            LEADERBOARD
+            CLASIFICACIÓN
           </span>
         </div>
 
         {err ? (
           <div className="px-2 py-1">
             <span className="font-ui text-[12.5px] leading-[1.2] text-[#FCA5A5]">
-              Leaderboard unavailable
+              Clasificación no disponible
             </span>
           </div>
         ) : board == null ? (
           <div className="px-2 py-1">
             <span className="font-ui text-[12.5px] leading-[1.2] text-[#94A3B8]">
-              Loading…
+              Cargando…
             </span>
           </div>
         ) : (

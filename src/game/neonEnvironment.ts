@@ -85,7 +85,7 @@ export function buildNeonEnvironment(renderer: THREE.WebGLRenderer): {
  * Unfogged camera-centered ShibuyaNightSkyDome sphere with the procedural
  * cloud band + city horizon glow GLSL fragment shader.
  */
-export function buildSkyDome(radius = 1100): THREE.Mesh {
+export function buildSkyDome(radius = 2600): THREE.Mesh {
   const geo = new THREE.SphereGeometry(radius, 48, 28);
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
@@ -144,7 +144,7 @@ export function buildSkyDome(radius = 1100): THREE.Mesh {
     `,
   });
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'ShibuyaNightSkyDome';
+  mesh.name = 'AsuncionNightSkyDome';
   mesh.frustumCulled = false;
   return mesh;
 }

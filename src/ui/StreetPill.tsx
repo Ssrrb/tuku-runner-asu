@@ -1,38 +1,49 @@
 import { StreetPill } from '../game/gameState';
 
 export function MlitShield({ shield }: { shield: string }) {
-  const loop = shield === 'LOOP';
-  const hex = shield === '305';
+  const s = shield.trim().toUpperCase();
+  const loop = s === 'LOOP' || s === 'COST';
+  const hex = s === '305' || s === 'M4';
 
   if (hex) {
     return (
       <span
-        className="font-mono-tab inline-flex items-center justify-center bg-[#F59E0B] px-2 py-0.5 text-[11px] font-bold leading-[1.15] tracking-[0.02em] text-[#07090E]"
-        style={{ clipPath: 'polygon(16% 0%, 84% 0%, 100% 50%, 84% 100%, 16% 100%, 0% 50%)' }}
+        className="font-mono-tab inline-flex shrink-0 items-center justify-center whitespace-nowrap bg-[#F59E0B] px-2 py-0.5 text-[11px] font-bold leading-[1.15] tracking-[0.02em] text-[#07090E]"
+        style={{ clipPath: 'polygon(14% 0%, 86% 0%, 100% 50%, 86% 100%, 14% 100%, 0% 50%)' }}
       >
-        {shield}
+        {s}
       </span>
     );
   }
 
   if (loop) {
+    const isCost = s === 'COST';
     return (
-      <span className="font-ui inline-flex items-center justify-center rounded-full border border-[#A7F3D0]/[0.45] bg-[#00662E] px-[7px] py-[1px] text-[11px] font-bold leading-[1.15] tracking-[0.05em] text-white">
-        {shield}
+      <span
+        className={`font-ui inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full border px-[7px] py-[1px] text-[10.5px] font-bold leading-[1.15] tracking-[0.05em] text-white ${
+          isCost
+            ? 'border-[#7DD3FC]/[0.5] bg-[#0284C7]'
+            : 'border-[#A7F3D0]/[0.45] bg-[#00662E]'
+        }`}
+      >
+        {s}
       </span>
     );
   }
 
-  const is246 = shield === '246';
+  const isPy = s.startsWith('PY') || s === '246';
+  const isCentro = s === 'CENTRO';
   return (
     <span
-      className={`font-mono-tab inline-flex items-center justify-center border bg-[#0052A5] text-[11px] font-bold leading-[1.15] tracking-[0.02em] text-white ${
-        is246
-          ? 'rounded-t-[4px] rounded-b-[10px] border-white/[0.48] px-1.5 pt-[1px] pb-[2px]'
-          : 'rounded-[4px] border-white/[0.38] px-1.5 py-[1px]'
+      className={`font-mono-tab inline-flex shrink-0 items-center justify-center whitespace-nowrap border text-[10.5px] font-bold leading-[1.15] tracking-[0.02em] text-white ${
+        isPy
+          ? 'rounded-t-[4px] rounded-b-[10px] border-white/[0.48] bg-[#0052A5] px-1.5 pt-[1px] pb-[2px]'
+          : isCentro
+            ? 'rounded-[4px] border-[#6EE7B7]/[0.42] bg-[#047857] px-1.5 py-[1px]'
+            : 'rounded-[4px] border-white/[0.38] bg-[#0052A5] px-1.5 py-[1px]'
       }`}
     >
-      {shield}
+      {s}
     </span>
   );
 }
@@ -43,7 +54,7 @@ export function StreetEntryPill({ pill, compact = false }: { pill: StreetPill; c
     <div
       key={pill.id}
       className={`animate-street-slide inline-flex h-6 items-center rounded-full border bg-[#091529]/90 ${
-        compact ? 'max-w-[248px] px-2' : 'max-w-[264px] px-[9px]'
+        compact ? 'max-w-[268px] px-2' : 'max-w-[296px] px-[9px]'
       } ${
         rail
           ? 'border-[#008C45]/[0.85] shadow-[0_6px_18px_rgba(2,5,12,0.56),0_0_14px_rgba(0,102,46,0.32)]'
@@ -56,7 +67,7 @@ export function StreetEntryPill({ pill, compact = false }: { pill: StreetPill; c
           <span className="w-1.5 shrink-0" />
         </>
       )}
-      <span className="font-ui shrink-0 text-[11.5px] font-bold leading-none text-[#F1F5F9]">
+      <span className="font-ui shrink-0 whitespace-nowrap text-[11.5px] font-bold leading-none text-[#F1F5F9]">
         {pill.ja}
       </span>
       {pill.en.length > 0 && (
