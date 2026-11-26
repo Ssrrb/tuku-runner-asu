@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ASUNCION_LANDMARKS_GEO, latLonToXZ } from './asuncionGeo';
+import { BacheSpec, CollectibleSpec, LomadaSpec } from './asuncionProps';
 import { OverpassPayload } from './overpassOsm';
 
 export type OsmSourceMode = 'bundled' | 'overpass';
@@ -87,33 +88,35 @@ function sampleAtS(
 }
 
 /**
- * Generates the Centro de Asunción -> Palacio -> Costanera -> Oficina de Arai route
- * over real OpenStreetMap geometry (bundled OSM or live Overpass sync).
+ * Generates the real Google Maps corridor from Panteón Nacional de los Héroes
+ * -> Calle Palma / 25 de Mayo -> Plaza Uruguaya -> Av. Perú -> Av. España
+ * -> Av. España y Av. Brasilia (ITAÚ España / Oficina de Arai · Google)
+ * over OpenStreetMap road geometry (bundled OSM or live Overpass sync).
  */
 export function buildAsuncionLevelJson(
   overpass: OverpassPayload,
   osmMode: OsmSourceMode = 'bundled',
 ): Record<string, any> {
-  // Real-world OSM road corridor from Panteón de los Héroes to Oficina de Arai (Av. España & Brasilia)
   const controlGeo: [number, number][] = [
-    [-25.28255, -57.63480], // Inicio: Panteón Nacional de los Héroes (Palma y Chile)
-    [-25.28090, -57.63575], // Calle Chile Norte
-    [-25.27915, -57.63685], // Plaza de Armas / El Paraguayo Independiente
-    [-25.27752, -57.63807], // Frente al Palacio de López
-    [-25.27620, -57.63690], // Curva Palacio -> Costanera Oeste
-    [-25.27555, -57.63350], // Av. Costanera Oeste
-    [-25.27525, -57.62950], // Parque Bicentenario Costanera
-    [-25.27555, -57.62450], // Costanera Viaducto Bahía
-    [-25.27610, -57.61860], // Costanera Este -> Av. Artigas
-    [-25.27820, -57.61640], // Av. Artigas Norte
-    [-25.28030, -57.61600], // Av. Artigas y Av. Perú
-    [-25.28340, -57.61635], // Av. Perú Norte
-    [-25.28623, -57.61667], // Av. Perú y Av. España
-    [-25.28705, -57.61290], // Av. España Oeste
-    [-25.28758, -57.60920], // Av. España Centro
-    [-25.28820, -57.60540], // Av. España Este
-    [-25.28824, -57.60330], // Recta final Av. España
-    [-25.28826, -57.60245], // Rampa de lanzamiento -> Torre Arai · Google
+    [-25.28284, -57.63496], // Inicio: Frente al Panteón Nacional de los Héroes (Palma y Chile)
+    [-25.28325, -57.63420], // Calle Palma
+    [-25.28420, -57.63254], // Calle Palma / 25 de Mayo (Centro)
+    [-25.28543, -57.63038], // 25 de Mayo frente a Plaza Uruguaya
+    [-25.28635, -57.62875], // 25 de Mayo y Paraguarí
+    [-25.28764, -57.62648], // 25 de Mayo y Av. Perú
+    [-25.28592, -57.62531], // Av. Perú y Eligio Ayala
+    [-25.28454, -57.62433], // Av. Perú y Av. España
+    [-25.28492, -57.62263], // Av. España (tramo oeste)
+    [-25.28542, -57.62032], // Av. España y Estados Unidos
+    [-25.28580, -57.61856], // Av. España (Iglesia San José / UniNorte)
+    [-25.28621, -57.61667], // Av. España y Gral. Santos
+    [-25.28668, -57.61409], // Av. España (Las Mercedes)
+    [-25.28714, -57.61168], // Av. España y Padre Cardozo
+    [-25.28750, -57.60956], // Av. España y Kubitschek
+    [-25.28796, -57.60671], // Av. España y Sacramento
+    [-25.28832, -57.60448], // Av. España (Superseis / Templo)
+    [-25.28829, -57.60260], // Recta final Av. España
+    [-25.28828, -57.60224], // Esquina Av. España y Av. Brasilia (ITAÚ España / Oficina de Arai)
   ];
 
   const ctrlPts = controlGeo.map(([lat, lon]) => {
@@ -132,25 +135,9 @@ export function buildAsuncionLevelJson(
   }
   const totalLen = rawS[rawS.length - 1];
 
-  // Costanera elevated viaduct section over Bahía de Asunción
-  const elevStart = 1220;
-  const elevPeakStart = 1320;
-  const elevPeakEnd = 2540;
-  const elevEnd = 2640;
-
   const waypoints: RawWP[] = [];
   for (let i = 0; i < rawPts.length; i++) {
     const s = rawS[i];
-    let y = 0;
-    if (s > elevStart && s < elevEnd) {
-      if (s < elevPeakStart) {
-        y = 7.5 * smoothstep(elevStart, elevPeakStart, s);
-      } else if (s <= elevPeakEnd) {
-        y = 7.5;
-      } else {
-        y = 7.5 * (1 - smoothstep(elevPeakEnd, elevEnd, s));
-      }
-    }
     const prev = rawPts[Math.max(0, i - 1)];
     const next = rawPts[Math.min(rawPts.length - 1, i + 1)];
     let tx = next.x - prev.x;
@@ -162,12 +149,12 @@ export function buildAsuncionLevelJson(
     waypoints.push({
       s: Number(s.toFixed(2)),
       x: Number(rawPts[i].x.toFixed(2)),
-      y: Number(y.toFixed(2)),
+      y: 0,
       z: Number(rawPts[i].z.toFixed(2)),
       tx: Number(tx.toFixed(4)),
       tz: Number(tz.toFixed(4)),
-      width: y > 1.0 ? 13.5 : 16.0,
-      surface: y > 1.0 ? 'viaduct' : 'street',
+      width: 16.0,
+      surface: 'street',
     });
   }
 
@@ -180,26 +167,42 @@ export function buildAsuncionLevelJson(
     ASUNCION_LANDMARKS_GEO.palacio.lat,
     ASUNCION_LANDMARKS_GEO.palacio.lon,
   );
-  const [araiX, araiZ] = latLonToXZ(
-    ASUNCION_LANDMARKS_GEO.oficinaArai.lat,
-    ASUNCION_LANDMARKS_GEO.oficinaArai.lon,
-  );
   const [cabX, cabZ] = latLonToXZ(
     ASUNCION_LANDMARKS_GEO.cabildo.lat,
     ASUNCION_LANDMARKS_GEO.cabildo.lon,
   );
+  const [uruX, uruZ] = latLonToXZ(
+    ASUNCION_LANDMARKS_GEO.plazaUruguaya.lat,
+    ASUNCION_LANDMARKS_GEO.plazaUruguaya.lon,
+  );
+  const [sanJoseX, sanJoseZ] = latLonToXZ(
+    ASUNCION_LANDMARKS_GEO.iglesiaSanJose.lat,
+    ASUNCION_LANDMARKS_GEO.iglesiaSanJose.lon,
+  );
+  const [itauX, itauZ] = latLonToXZ(
+    ASUNCION_LANDMARKS_GEO.itauEspana.lat,
+    ASUNCION_LANDMARKS_GEO.itauEspana.lon,
+  );
+  const [araiX, araiZ] = latLonToXZ(
+    ASUNCION_LANDMARKS_GEO.oficinaArai.lat,
+    ASUNCION_LANDMARKS_GEO.oficinaArai.lon,
+  );
 
-  // GoogleStreamTower (+Z local front) faces West back along Av. España toward the incoming runner
+  // Panteón portico (+Z local) faces SSE toward start plaza / Calle Palma
+  const wFirst = waypoints[0];
+  const panYaw = Number(Math.atan2(wFirst.x - panX, wFirst.z - panZ).toFixed(4));
+
+  // Oficina Arai (+Z local front) faces West back along Av. España toward the incoming runner
   const wLast = waypoints[waypoints.length - 1];
   const facingYaw = Number(Math.atan2(-wLast.tx, -wLast.tz).toFixed(4));
-  const rooftopY = 22.1; // Podium_TerraceDeck height in google_shibuya_tower.glb
+  const rooftopY = 22.1;
   const beaconX = Number((araiX + 10.8 * Math.sin(facingYaw)).toFixed(2));
   const beaconZ = Number((araiZ + 10.8 * Math.cos(facingYaw)).toFixed(2));
   const signX = Number((araiX + 6.5 * Math.sin(facingYaw)).toFixed(2));
   const signZ = Number((araiZ + 6.5 * Math.cos(facingYaw)).toFixed(2));
 
   // Drift loop at Plaza de la Democracia / Panteón start plaza
-  const startS = sampleAtS(waypoints, 48);
+  const startS = sampleAtS(waypoints, 52);
   const driftCenter = [
     Number((startS.x + startS.rx * 18).toFixed(2)),
     0,
@@ -263,16 +266,15 @@ export function buildAsuncionLevelJson(
     };
   };
 
-  const launchStartS = Math.max(totalLen - 115, 4200);
-  const launchEndS = Math.max(totalLen - 18, launchStartS + 75);
+  const launchStartS = Math.round(totalLen - 115);
+  const launchEndS = Math.round(totalLen - 14);
   const grindRails = [
-    makeRail('rail_palma', 210, 390, -3.6, 1.35, 1.35, 'street_rail', false),
-    makeRail('rail_palacio', 760, 960, 3.6, 1.45, 2.2, 'ramp_rail', false),
-    makeRail('rail_costanera_sky_1', 1420, 1840, -3.6, 1.6, 1.6, 'yamanote_sky_rail', false),
-    makeRail('rail_costanera_sky_2', 2050, 2460, 3.6, 1.6, 1.6, 'yamanote_sky_rail', false),
-    makeRail('rail_artigas', 2980, 3240, -3.6, 1.35, 1.35, 'street_rail', false),
-    makeRail('rail_peru', 3560, 3820, 3.6, 1.35, 1.35, 'street_rail', false),
-    makeRail('rail_espana', 4320, 4640, -3.6, 1.35, 1.6, 'street_rail', false),
+    makeRail('rail_palma', 190, 380, -3.6, 1.35, 1.35, 'street_rail', false),
+    makeRail('rail_uruguaya', 640, 860, 3.6, 1.45, 2.0, 'ramp_rail', false),
+    makeRail('rail_peru', 1120, 1340, -3.6, 1.35, 1.35, 'street_rail', false),
+    makeRail('rail_sanjose', 1780, 2040, 3.6, 1.35, 1.5, 'street_rail', false),
+    makeRail('rail_lasmercedes', 2480, 2740, -3.6, 1.35, 1.35, 'street_rail', false),
+    makeRail('rail_espana_este', 3060, 3360, 3.6, 1.35, 1.6, 'street_rail', false),
     makeRail('rail_arai_launch', launchStartS, launchEndS, 0, 1.2, rooftopY - 0.6, 'hero_launch', true),
   ];
 
@@ -309,11 +311,11 @@ export function buildAsuncionLevelJson(
   };
 
   const wallRuns = [
-    makeWall('wall_cabildo', 640, 755, 1, 'rail_palacio'),
-    makeWall('wall_costanera', 1060, 1190, -1),
-    makeWall('wall_artigas', 2840, 2975, -1, 'rail_artigas'),
-    makeWall('wall_peru', 3430, 3555, 1, 'rail_peru'),
-    makeWall('wall_espana', 4180, 4315, -1, 'rail_espana'),
+    makeWall('wall_uruguaya', 515, 635, 1, 'rail_uruguaya'),
+    makeWall('wall_peru', 995, 1115, -1, 'rail_peru'),
+    makeWall('wall_sanjose', 1655, 1775, 1, 'rail_sanjose'),
+    makeWall('wall_lasmercedes', 2355, 2475, -1, 'rail_lasmercedes'),
+    makeWall('wall_espana_este', 2935, 3055, 1, 'rail_espana_este'),
   ];
 
   const makeTransfer = (
@@ -346,23 +348,23 @@ export function buildAsuncionLevelJson(
   };
 
   const wallToRailTransfers = [
-    makeTransfer('wall_cabildo', 'rail_palacio', 755, 770, 1, 3.6),
-    makeTransfer('wall_artigas', 'rail_artigas', 2975, 2990, -1, -3.6),
-    makeTransfer('wall_peru', 'rail_peru', 3555, 3570, 1, 3.6),
-    makeTransfer('wall_espana', 'rail_espana', 4315, 4330, -1, -3.6),
+    makeTransfer('wall_uruguaya', 'rail_uruguaya', 635, 650, 1, 3.6),
+    makeTransfer('wall_peru', 'rail_peru', 1115, 1130, -1, -3.6),
+    makeTransfer('wall_sanjose', 'rail_sanjose', 1775, 1790, 1, 3.6),
+    makeTransfer('wall_lasmercedes', 'rail_lasmercedes', 2475, 2490, -1, -3.6),
+    makeTransfer('wall_espana_este', 'rail_espana_este', 3055, 3070, 1, 3.6),
   ];
 
   // Boost rings
   const ringConfigs: Array<[number, number, number, string, string]> = [
-    [150, 0, 2.2, '#38BDF8', 'IMPULSO PALMA'],
-    [480, -3.6, 2.2, '#FF4F00', 'ANILLO CHILE'],
-    [1010, 3.6, 2.4, '#38BDF8', 'MIRADOR PALACIO'],
-    [1360, 0, 3.4, '#FBBC05', 'VIADUCTO BAHÍA'],
-    [1940, -3.6, 2.4, '#38BDF8', 'COSTANERA TURBO'],
-    [2510, 3.6, 2.4, '#FBBC05', 'MIRADOR COSTANERA'],
-    [3320, 0, 2.2, '#FF4F00', 'CRUCE ARTIGAS'],
-    [3960, 3.6, 2.2, '#38BDF8', 'GIRO AV. ESPAÑA'],
-    [4780, 0, 2.2, '#FBBC05', 'RECTA BRASILIA'],
+    [140, 0, 2.2, '#38BDF8', 'IMPULSO PALMA'],
+    [450, -3.6, 2.2, '#FF4F00', 'PLAZA URUGUAYA'],
+    [920, 3.6, 2.2, '#38BDF8', 'CRUCE AV. PERÚ'],
+    [1430, 0, 2.2, '#FBBC05', 'GIRO AV. ESPAÑA'],
+    [1920, -3.6, 2.2, '#38BDF8', 'IGLESIA SAN JOSÉ'],
+    [2260, 3.6, 2.2, '#FF4F00', 'GRAL. SANTOS'],
+    [2820, 0, 2.2, '#38BDF8', 'AV. KUBITSCHEK'],
+    [3420, 0, 2.2, '#FBBC05', 'RECTA BRASILIA'],
     [launchStartS - 24, 0, 2.6, '#4285F4', 'LLEGADA ARAI · GOOGLE'],
   ];
   const boostRings = ringConfigs.map(([rs, lat, dy, color, label], idx) => {
@@ -389,12 +391,12 @@ export function buildAsuncionLevelJson(
 
   // Pin gates
   const gateConfigs: Array<[number, number, string, string]> = [
-    [300, 0, '#FF4F00', 'PORTAL HÉROES'],
-    [860, 0, '#4285F4', 'PORTAL LÓPEZ'],
-    [1640, 0, '#38BDF8', 'PORTAL COSTANERA'],
-    [2740, 0, '#34A853', 'PORTAL ARTIGAS'],
-    [3720, 0, '#FBBC05', 'PORTAL AV. PERÚ'],
-    [4540, 0, '#4285F4', 'PORTAL AV. ESPAÑA'],
+    [280, 0, '#FF4F00', 'PORTAL HÉROES'],
+    [760, 0, '#34A853', 'PORTAL URUGUAYA'],
+    [1250, 0, '#FBBC05', 'PORTAL AV. PERÚ'],
+    [1880, 0, '#38BDF8', 'PORTAL SAN JOSÉ'],
+    [2600, 0, '#FF4F00', 'PORTAL LAS MERCEDES'],
+    [3240, 0, '#4285F4', 'PORTAL AV. ESPAÑA'],
   ];
   const pinGates = gateConfigs.map(([gs, lat, color, label], idx) => {
     const sp = sampleAtS(waypoints, gs);
@@ -418,7 +420,7 @@ export function buildAsuncionLevelJson(
   });
 
   // Slide portals
-  const portalSpecs: number[] = [430, 1140, 2690, 3380, 4080, 4920];
+  const portalSpecs: number[] = [410, 955, 1520, 2150, 2860, 3490];
   const slidePortals = portalSpecs.map((ps, idx) => {
     const sp = sampleAtS(waypoints, ps);
     return {
@@ -433,17 +435,17 @@ export function buildAsuncionLevelJson(
 
   // Street barriers
   const barrierSpecs: Array<[number, number]> = [
-    [260, 0],
-    [570, -3.6],
-    [930, 0],
-    [1100, 3.6],
-    [2800, 0],
-    [3140, -3.6],
-    [3490, 0],
-    [3880, 3.6],
-    [4260, 0],
-    [4680, -3.6],
-    [5040, 0],
+    [250, 0],
+    [560, -3.6],
+    [890, 0],
+    [1210, 3.6],
+    [1590, 0],
+    [1980, -3.6],
+    [2310, 0],
+    [2690, 3.6],
+    [3000, 0],
+    [3320, -3.6],
+    [3510, 0],
   ];
   const streetBarriers = barrierSpecs.map(([bs, lat], idx) => {
     const sp = sampleAtS(waypoints, bs);
@@ -465,38 +467,175 @@ export function buildAsuncionLevelJson(
     };
   });
 
-  // Taxi / fleet lanes along ground sections
+  // Authentic Asunción traffic lanes along the full ground corridor
   const hazards = [
-    { type: 'taxi_lane', s: 120, endS: 1160, laneIndex: -1, vehicleType: 'CrownComfortTaxi' },
-    { type: 'taxi_lane', s: 150, endS: 1160, laneIndex: 1, vehicleType: 'TunerPearlSilver' },
-    {
-      type: 'taxi_lane',
-      s: 2700,
-      endS: launchStartS - 50,
-      laneIndex: -1,
-      vehicleType: 'CrownComfortTaxi',
-    },
-    {
-      type: 'taxi_lane',
-      s: 2700,
-      endS: launchStartS - 50,
-      laneIndex: 0,
-      vehicleType: 'PandaHatch86',
-    },
-    {
-      type: 'taxi_lane',
-      s: 2700,
-      endS: launchStartS - 50,
-      laneIndex: 1,
-      vehicleType: 'CrownComfortTaxi',
-    },
+    { type: 'taxi_lane', s: 120, endS: 1410, laneIndex: -1, vehicleType: 'TaxiAmarilloAsu' },
+    { type: 'taxi_lane', s: 170, endS: 1410, laneIndex: 0, vehicleType: 'Colectivo12' },
+    { type: 'taxi_lane', s: 220, endS: 1410, laneIndex: 1, vehicleType: 'MotocarroDelivery' },
+    { type: 'taxi_lane', s: 1450, endS: launchStartS - 50, laneIndex: -1, vehicleType: 'Colectivo27' },
+    { type: 'taxi_lane', s: 1490, endS: launchStartS - 50, laneIndex: 0, vehicleType: 'TaxiAmarilloAsu' },
+    { type: 'taxi_lane', s: 1530, endS: launchStartS - 50, laneIndex: 1, vehicleType: 'Colectivo30' },
   ];
+
+  // Lomadas (launch speed-bumps) placed along ground street stretches
+  const lomadaSpots: Array<[number, number]> = [
+    [215, 0],
+    [490, 3.6],
+    [710, -3.6],
+    [1045, 0],
+    [1310, 3.6],
+    [1560, 0],
+    [1830, -3.6],
+    [2090, 0],
+    [2410, 3.6],
+    [2670, 0],
+    [2910, -3.6],
+    [3180, 0],
+    [3450, 3.6],
+  ];
+  const lomadas: LomadaSpec[] = lomadaSpots.map(([ls, lat], idx) => {
+    const sp = sampleAtS(waypoints, ls);
+    return {
+      id: `lomada_${idx}`,
+      s: ls,
+      lateral: lat,
+      x: Number((sp.x + sp.rx * lat).toFixed(2)),
+      y: Number(sp.y.toFixed(2)),
+      z: Number((sp.z + sp.rz * lat).toFixed(2)),
+      yaw: Number(sp.yaw.toFixed(3)),
+      width: 3.1,
+    };
+  });
+
+  // Baches (glistening street puddles) on alternating lanes
+  const bacheSpots: Array<[number, number]> = [
+    [180, -3.6],
+    [340, 3.6],
+    [600, 0],
+    [830, 3.6],
+    [1160, -3.6],
+    [1400, 3.6],
+    [1625, 0],
+    [1950, -3.6],
+    [2210, 3.6],
+    [2530, -3.6],
+    [2790, 0],
+    [3100, 3.6],
+    [3380, -3.6],
+  ];
+  const baches: BacheSpec[] = bacheSpots.map(([bs, lat], idx) => {
+    const sp = sampleAtS(waypoints, bs);
+    return {
+      id: `bache_${idx}`,
+      s: bs,
+      lateral: lat,
+      x: Number((sp.x + sp.rx * lat).toFixed(2)),
+      y: Number(sp.y.toFixed(2)),
+      z: Number((sp.z + sp.rz * lat).toFixed(2)),
+      radius: 1.45,
+    };
+  });
+
+  // Collectibles: Chipas Doradas, Guampas de Tereré, and Escudos Ñandutí
+  const collectibles: CollectibleSpec[] = [];
+  let cId = 0;
+
+  // Arcs of 5 chipas over each lomada
+  for (const l of lomadas) {
+    for (let k = -2; k <= 2; k++) {
+      const cs = l.s + 2.5 + (k + 2) * 3.8;
+      const sp = sampleAtS(waypoints, cs);
+      const arcH = 1.2 + Math.sin(((k + 2) / 4) * Math.PI) * 2.2;
+      collectibles.push({
+        id: `chipa_${cId++}`,
+        kind: 'chipa',
+        s: cs,
+        lateral: l.lateral,
+        x: Number((sp.x + sp.rx * l.lateral).toFixed(2)),
+        y: Number((sp.y + arcH).toFixed(2)),
+        z: Number((sp.z + sp.rz * l.lateral).toFixed(2)),
+      });
+    }
+  }
+
+  // Lane streams of chipas along Centro, Plaza Uruguaya, Av. Perú & Av. España
+  const streamSpots: Array<[number, number, number]> = [
+    [110, 0, 4],
+    [540, -3.6, 5],
+    [1080, 0, 5],
+    [1690, 3.6, 5],
+    [2180, 0, 5],
+    [2750, -3.6, 5],
+    [3280, 0, 5],
+  ];
+  for (const [ss, lat, count] of streamSpots) {
+    for (let k = 0; k < count; k++) {
+      const cs = ss + k * 7.5;
+      const sp = sampleAtS(waypoints, cs);
+      collectibles.push({
+        id: `chipa_${cId++}`,
+        kind: 'chipa',
+        s: cs,
+        lateral: lat,
+        x: Number((sp.x + sp.rx * lat).toFixed(2)),
+        y: Number((sp.y + 0.95).toFixed(2)),
+        z: Number((sp.z + sp.rz * lat).toFixed(2)),
+      });
+    }
+  }
+
+  // Guampas de Tereré every ~320m to charge Tereré Turbo
+  const terereSpots: Array<[number, number]> = [
+    [265, -3.6],
+    [580, 0],
+    [910, 3.6],
+    [1280, 0],
+    [1610, -3.6],
+    [1960, 0],
+    [2320, 3.6],
+    [2640, 0],
+    [2980, -3.6],
+    [3350, 3.6],
+  ];
+  for (const [ts, lat] of terereSpots) {
+    const sp = sampleAtS(waypoints, ts);
+    collectibles.push({
+      id: `terere_${cId++}`,
+      kind: 'terere',
+      s: ts,
+      lateral: lat,
+      x: Number((sp.x + sp.rx * lat).toFixed(2)),
+      y: Number((sp.y + 1.05).toFixed(2)),
+      z: Number((sp.z + sp.rz * lat).toFixed(2)),
+    });
+  }
+
+  // Escudos Ñandutí (crash protection shields) at 5 checkpoints
+  const escudoSpots: Array<[number, number]> = [
+    [430, 0],
+    [1010, 3.6],
+    [1720, -3.6],
+    [2440, 0],
+    [3140, -3.6],
+  ];
+  for (const [es, lat] of escudoSpots) {
+    const sp = sampleAtS(waypoints, es);
+    collectibles.push({
+      id: `escudo_${cId++}`,
+      kind: 'escudo',
+      s: es,
+      lateral: lat,
+      x: Number((sp.x + sp.rx * lat).toFixed(2)),
+      y: Number((sp.y + 1.15).toFixed(2)),
+      z: Number((sp.z + sp.rz * lat).toFixed(2)),
+    });
+  }
 
   // Street segments for StreetPill & Minimap header
   const streetSegments = [
     {
       sStart: 0,
-      sEnd: 520,
+      sEnd: 430,
       ja: 'Panteón de los Héroes',
       en: 'Palma y Chile',
       shortEn: 'CALLE PALMA',
@@ -504,46 +643,46 @@ export function buildAsuncionLevelJson(
       isRail: false,
     },
     {
-      sStart: 520,
-      sEnd: 1180,
-      ja: 'Palacio de López',
-      en: 'El Paraguayo Indep.',
-      shortEn: 'PALACIO DE LÓPEZ',
+      sStart: 430,
+      sEnd: 1030,
+      ja: 'Plaza Uruguaya',
+      en: 'Calle 25 de Mayo',
+      shortEn: '25 DE MAYO',
       shield: 'PY02',
       isRail: false,
     },
     {
-      sStart: 1180,
-      sEnd: 2680,
-      ja: 'Costanera de Asunción',
-      en: 'Av. José Asunción Flores',
-      shortEn: 'COSTANERA',
-      shield: 'COST',
-      isRail: true,
-    },
-    {
-      sStart: 2680,
-      sEnd: 3920,
-      ja: 'Av. Artigas y Av. Perú',
-      en: 'Corredor Las Mercedes',
-      shortEn: 'ARTIGAS · PERÚ',
+      sStart: 1030,
+      sEnd: 1435,
+      ja: 'Av. Perú',
+      en: 'Camino a Av. España',
+      shortEn: 'AV. PERÚ',
       shield: 'PY01',
       isRail: false,
     },
     {
-      sStart: 3920,
-      sEnd: totalLen - 260,
+      sStart: 1435,
+      sEnd: 2340,
       ja: 'Av. España',
-      en: 'Camino a Brasilia',
+      en: 'San José · Gral. Santos',
       shortEn: 'AV. ESPAÑA',
       shield: 'ESP',
       isRail: false,
     },
     {
-      sStart: totalLen - 260,
+      sStart: 2340,
+      sEnd: totalLen - 250,
+      ja: 'Av. España',
+      en: 'Las Mercedes · Brasilia',
+      shortEn: 'AV. ESPAÑA',
+      shield: 'ESP',
+      isRail: false,
+    },
+    {
+      sStart: totalLen - 250,
       sEnd: totalLen + 20,
       ja: 'Oficina de Arai · Google',
-      en: 'Av. España y Brasilia',
+      en: 'ITAÚ · Av. España y Brasilia',
       shortEn: 'OFICINA ARAI',
       shield: 'ARAI',
       isRail: false,
@@ -551,7 +690,7 @@ export function buildAsuncionLevelJson(
   ];
 
   // Crosswalks at key intersections
-  const crosswalkS = [60, 360, 710, 1040, 2750, 3260, 3890, 4440, 4980];
+  const crosswalkS = [60, 350, 620, 1020, 1425, 1930, 2270, 2840, 3440];
   const crosswalks = crosswalkS.map((cs) => {
     const sp = sampleAtS(waypoints, cs);
     return {
@@ -573,7 +712,7 @@ export function buildAsuncionLevelJson(
   for (let s = 40; s < totalLen - 60; s += 55) {
     const sp = sampleAtS(waypoints, s);
     for (const side of [-1, 1]) {
-      const off = (sp.y > 1 ? 7.2 : 9.4) * side;
+      const off = 9.4 * side;
       streetLamps.push({
         pos: [
           Number((sp.x + sp.rx * off).toFixed(2)),
@@ -585,7 +724,7 @@ export function buildAsuncionLevelJson(
     }
   }
 
-  const trafficGantries: any[] = [280, 980, 2860, 3660, 4560].map((gs) => {
+  const trafficGantries: any[] = [280, 990, 1445, 2260, 3120].map((gs) => {
     const sp = sampleAtS(waypoints, gs);
     return {
       pos: [Number(sp.x.toFixed(2)), Number(sp.y.toFixed(2)), Number(sp.z.toFixed(2))],
@@ -596,36 +735,34 @@ export function buildAsuncionLevelJson(
   const roadSigns: any[] = [
     {
       s: 130,
-      mainJa: 'PALACIO DE LÓPEZ',
-      mainEn: 'COSTANERA · BAHÍA',
-      routeShield: 'COST',
-      subDirections: ['↑ Costanera Norte', '→ Av. España [ESP]'],
+      mainJa: '25 DE MAYO',
+      mainEn: 'PLAZA URUGUAYA · AV. PERÚ',
+      routeShield: 'PY02',
+      subDirections: ['↑ Plaza Uruguaya', '→ Av. España [ESP]'],
       lateral: 10.2,
     },
     {
-      s: 1090,
-      mainJa: 'AV. COSTANERA',
-      mainEn: 'BAHÍA DE ASUNCIÓN',
-      routeShield: 'COST',
-      subDirections: ['↑ Parque Bicentenario', '→ Centro Histórico'],
-      onViaduct: true,
-      style: 'viaduct_green',
-      lateral: 9.8,
-    },
-    {
-      s: 2660,
-      mainJa: 'AV. ARTIGAS · PERÚ',
-      mainEn: 'HACIA AV. ESPAÑA',
+      s: 990,
+      mainJa: 'AV. PERÚ',
+      mainEn: 'CONEXIÓN AV. ESPAÑA',
       routeShield: 'PY01',
-      subDirections: ['↑ Av. España [ESP]', '← Plaza Uruguaya'],
+      subDirections: ['↑ Av. España [ESP]', '→ Las Mercedes'],
       lateral: -10.2,
     },
     {
-      s: 3980,
+      s: 1470,
       mainJa: 'AV. ESPAÑA',
-      mainEn: 'OFICINA ARAI · GOOGLE',
+      mainEn: 'SAN JOSÉ · GRAL. SANTOS',
+      routeShield: 'ESP',
+      subDirections: ['↑ Av. Brasilia [ARAI]', '← Centro Histórico'],
+      lateral: 10.2,
+    },
+    {
+      s: 3160,
+      mainJa: 'AV. ESPAÑA Y BRASILIA',
+      mainEn: 'ITAÚ · OFICINA ARAI',
       routeShield: 'ARAI',
-      subDirections: ['↑ Av. Brasilia', '→ Meta Arai · Google'],
+      subDirections: ['↑ ITAÚ España', '→ Meta Arai · Google'],
       lateral: 10.2,
     },
   ].map((rs) => {
@@ -645,7 +782,6 @@ export function buildAsuncionLevelJson(
   const pedestrianRails: any[] = [];
   for (let s = 90; s < totalLen - 120; s += 130) {
     const sp = sampleAtS(waypoints, s);
-    if (sp.y > 0.3) continue;
     for (const side of [-1, 1]) {
       pedestrianRails.push({
         pos: [
@@ -660,20 +796,19 @@ export function buildAsuncionLevelJson(
 
   const bladeTexts = [
     'PALMA',
-    'ASUNCIÓN',
-    'HÉROES',
-    'COSTANERA',
-    'ARTIGAS',
+    '25 DE MAYO',
+    'URUGUAYA',
     'AV. PERÚ',
+    'SAN JOSÉ',
     'AV. ESPAÑA',
+    'ITAÚ ESPAÑA',
     'ARAI · GOOGLE',
   ];
   const bladeSigns: any[] = [];
-  for (let i = 0; i < 20; i++) {
-    const bs = 180 + i * 245;
+  for (let i = 0; i < 16; i++) {
+    const bs = 160 + i * 215;
     if (bs > totalLen - 140) break;
     const sp = sampleAtS(waypoints, bs);
-    if (sp.y > 1.5) continue;
     const side = i % 2 === 0 ? 1 : -1;
     bladeSigns.push({
       id: `blade_asu_${i}`,
@@ -692,11 +827,11 @@ export function buildAsuncionLevelJson(
   }
 
   const wallBillboards: any[] = [
-    { id: 'bill_asu_0', s: 340, text: 'CALLE PALMA', side: -1, tall: false },
-    { id: 'bill_asu_1', s: 910, text: 'PALACIO DE LÓPEZ', side: 1, tall: true },
-    { id: 'bill_asu_2', s: 3340, text: 'AV. PERÚ', side: -1, tall: false },
-    { id: 'bill_asu_3', s: 4480, text: 'AV. ESPAÑA', side: 1, tall: true },
-    { id: 'bill_asu_4', s: Math.round(totalLen - 340), text: 'ARAI · GOOGLE', side: -1, tall: false },
+    { id: 'bill_asu_0', s: 320, text: 'CALLE PALMA', side: -1, tall: false },
+    { id: 'bill_asu_1', s: 730, text: 'PLAZA URUGUAYA', side: 1, tall: true },
+    { id: 'bill_asu_2', s: 1240, text: 'AV. PERÚ', side: -1, tall: false },
+    { id: 'bill_asu_3', s: 2290, text: 'AV. ESPAÑA', side: 1, tall: true },
+    { id: 'bill_asu_4', s: Math.round(totalLen - 320), text: 'ARAI · GOOGLE', side: -1, tall: false },
   ].map((wb) => {
     const sp = sampleAtS(waypoints, wb.s);
     return {
@@ -716,17 +851,7 @@ export function buildAsuncionLevelJson(
     };
   });
 
-  // Elevated Costanera viaduct bays
-  const yamanoteViaductBays: any[] = [];
-  for (let s = elevPeakStart; s <= elevPeakEnd; s += 24) {
-    const sp = sampleAtS(waypoints, s);
-    yamanoteViaductBays.push({
-      pos: [Number(sp.x.toFixed(2)), 0, Number(sp.z.toFixed(2))],
-      yaw: Number(sp.yaw.toFixed(3)),
-    });
-  }
-
-  // Real OpenStreetMap water + Bahía de Asunción (OSM encodes Bahía as a multipolygon relation)
+  // Real OpenStreetMap water + Bahía de Asunción (horizon backdrop)
   const toLine = (coords: [number, number][]) => coords.map(([lat, lon]) => latLonToXZ(lat, lon));
   const bahiaWaterPoly = toLine([
     [-25.2680, -57.6460],
@@ -746,15 +871,13 @@ export function buildAsuncionLevelJson(
     ...overpass.waterPolygons,
   ];
 
-  // 100% Real OSM roads, parks & buildings (no synthetic grid)
+  // 100% Real OSM roads, parks & buildings (zero rail lines)
   const roads = {
     arterial: overpass.roads.arterial,
     secondary: overpass.roads.secondary,
     local: overpass.roads.local,
     pedestrian: overpass.roads.pedestrian,
-    expressway: [waypoints.filter((w) => w.y > 2.0).map((w) => [w.x, w.z])].filter(
-      (l) => l.length >= 2,
-    ),
+    expressway: [],
   };
 
   const parks = overpass.parks;
@@ -764,6 +887,10 @@ export function buildAsuncionLevelJson(
     if (minDistToPolyline(cx, cz, waypoints) < 16.5 + radiusPad) return false;
     if (Math.hypot(cx - panX, cz - panZ) < 22 + radiusPad) return false;
     if (Math.hypot(cx - palX, cz - palZ) < 38 + radiusPad) return false;
+    if (Math.hypot(cx - cabX, cz - cabZ) < 24 + radiusPad) return false;
+    if (Math.hypot(cx - uruX, cz - uruZ) < 18 + radiusPad) return false;
+    if (Math.hypot(cx - sanJoseX, cz - sanJoseZ) < 20 + radiusPad) return false;
+    if (Math.hypot(cx - itauX, cz - itauZ) < 18 + radiusPad) return false;
     if (Math.hypot(cx - araiX, cz - araiZ) < 38 + radiusPad) return false;
     if (Math.hypot(cx - driftCenter[0], cz - driftCenter[2]) < 24 + radiusPad) return false;
     return true;
@@ -774,7 +901,7 @@ export function buildAsuncionLevelJson(
     return isClearForBuilding(b.center[0], b.center[1], rad);
   });
 
-  // Bounds enclosing ASUNCION_BBOX, Bahía de Asunción, Panteón & Oficina de Arai
+  // Bounds enclosing Panteón de los Héroes through Av. España & Brasilia + downtown backdrop
   const bounds = {
     minX: -2280,
     maxX: 2280,
@@ -784,19 +911,18 @@ export function buildAsuncionLevelJson(
 
   const minimapBounds = { ...bounds };
 
-  const [bicX, bicZ] = latLonToXZ(
-    ASUNCION_LANDMARKS_GEO.parqueBicentenario.lat,
-    ASUNCION_LANDMARKS_GEO.parqueBicentenario.lon,
+  const [catX, catZ] = latLonToXZ(
+    ASUNCION_LANDMARKS_GEO.catedral.lat,
+    ASUNCION_LANDMARKS_GEO.catedral.lon,
   );
-  const [uruX, uruZ] = latLonToXZ(
-    ASUNCION_LANDMARKS_GEO.plazaUruguaya.lat,
-    ASUNCION_LANDMARKS_GEO.plazaUruguaya.lon,
+  const [gsX, gsZ] = latLonToXZ(
+    ASUNCION_LANDMARKS_GEO.edificioItaipu.lat,
+    ASUNCION_LANDMARKS_GEO.edificioItaipu.lon,
   );
   const [bahiaX, bahiaZ] = latLonToXZ(-25.2718, -57.6260);
-  const [costMidX, costMidZ] = latLonToXZ(-25.2755, -57.6255);
-  const [artMidX, artMidZ] = latLonToXZ(-25.2795, -57.6162);
-  const [espMidX, espMidZ] = latLonToXZ(-25.2876, -57.6095);
-  const [palmaX, palmaZ] = latLonToXZ(-25.2836, -57.6320);
+  const [palmaMidX, palmaMidZ] = latLonToXZ(-25.2842, -57.6325);
+  const [peruMidX, peruMidZ] = latLonToXZ(-25.2859, -57.6253);
+  const [espMidX, espMidZ] = latLonToXZ(-25.2869, -57.6125);
 
   const mapLabels = [
     {
@@ -810,16 +936,6 @@ export function buildAsuncionLevelJson(
       priority: 1,
     },
     {
-      id: 'lm_palacio',
-      label: 'Palacio de López',
-      shortLabel: 'PALACIO',
-      kind: 'landmark',
-      x: palX,
-      z: palZ,
-      color: '#FBBC05',
-      priority: 2,
-    },
-    {
       id: 'lm_arai',
       label: 'Oficina de Arai · Google',
       shortLabel: 'OFICINA ARAI',
@@ -827,74 +943,17 @@ export function buildAsuncionLevelJson(
       x: araiX,
       z: araiZ,
       color: '#4285F4',
+      priority: 2,
+    },
+    {
+      id: 'lm_itau_espana',
+      label: 'ITAÚ España · Brasilia',
+      shortLabel: 'ITAÚ ESPAÑA',
+      kind: 'landmark',
+      x: itauX,
+      z: itauZ,
+      color: '#EC7000',
       priority: 3,
-    },
-    {
-      id: 'wt_bahia',
-      label: 'Bahía de Asunción',
-      shortLabel: 'BAHÍA',
-      kind: 'water',
-      x: bahiaX,
-      z: bahiaZ,
-      color: '#7DD3FC',
-      priority: 4,
-    },
-    {
-      id: 'pk_bicentenario',
-      label: 'Parque Bicentenario',
-      shortLabel: 'BICENTENARIO',
-      kind: 'park',
-      x: bicX,
-      z: bicZ,
-      color: '#34A853',
-      priority: 5,
-    },
-    {
-      id: 'st_costanera',
-      label: 'Av. Costanera',
-      shortLabel: 'COSTANERA',
-      kind: 'road',
-      shield: 'COST',
-      x: costMidX,
-      z: costMidZ,
-      angleRad: 0.04,
-      color: '#38BDF8',
-      priority: 6,
-    },
-    {
-      id: 'st_artigas',
-      label: 'Av. Artigas · Perú',
-      shortLabel: 'ARTIGAS · PERÚ',
-      kind: 'road',
-      shield: 'PY01',
-      x: artMidX,
-      z: artMidZ,
-      angleRad: 1.48,
-      color: '#DCE6F4',
-      priority: 7,
-    },
-    {
-      id: 'st_espana',
-      label: 'Av. España',
-      shortLabel: 'AV. ESPAÑA',
-      kind: 'road',
-      shield: 'ESP',
-      x: espMidX,
-      z: espMidZ,
-      angleRad: 0.14,
-      color: '#DCE6F4',
-      priority: 8,
-    },
-    {
-      id: 'st_palma',
-      label: 'Calle Palma',
-      shortLabel: 'CALLE PALMA',
-      kind: 'road',
-      x: palmaX,
-      z: palmaZ,
-      angleRad: 0.34,
-      color: '#DCE6F4',
-      priority: 9,
     },
     {
       id: 'pk_uruguaya',
@@ -904,25 +963,100 @@ export function buildAsuncionLevelJson(
       x: uruX,
       z: uruZ,
       color: '#6EE7B7',
+      priority: 4,
+    },
+    {
+      id: 'st_espana',
+      label: 'Av. España',
+      shortLabel: 'AV. ESPAÑA',
+      kind: 'road',
+      shield: 'ESP',
+      x: espMidX,
+      z: espMidZ,
+      angleRad: 0.19,
+      color: '#DCE6F4',
+      priority: 5,
+    },
+    {
+      id: 'st_peru',
+      label: 'Av. Perú',
+      shortLabel: 'AV. PERÚ',
+      kind: 'road',
+      shield: 'PY01',
+      x: peruMidX,
+      z: peruMidZ,
+      angleRad: -1.0,
+      color: '#DCE6F4',
+      priority: 6,
+    },
+    {
+      id: 'st_palma',
+      label: 'Palma · 25 de Mayo',
+      shortLabel: '25 DE MAYO',
+      kind: 'road',
+      x: palmaMidX,
+      z: palmaMidZ,
+      angleRad: 0.56,
+      color: '#DCE6F4',
+      priority: 7,
+    },
+    {
+      id: 'lm_sanjose',
+      label: 'Iglesia San José',
+      shortLabel: 'SAN JOSÉ',
+      kind: 'landmark',
+      x: sanJoseX,
+      z: sanJoseZ,
+      color: '#FBBC05',
+      priority: 8,
+    },
+    {
+      id: 'lm_palacio',
+      label: 'Palacio de López',
+      shortLabel: 'PALACIO',
+      kind: 'landmark',
+      x: palX,
+      z: palZ,
+      color: '#FBBC05',
+      priority: 9,
+    },
+    {
+      id: 'wt_bahia',
+      label: 'Bahía de Asunción',
+      shortLabel: 'BAHÍA',
+      kind: 'water',
+      x: bahiaX,
+      z: bahiaZ,
+      color: '#7DD3FC',
       priority: 10,
+    },
+    {
+      id: 'lm_cabildo',
+      label: 'El Cabildo',
+      shortLabel: 'EL CABILDO',
+      kind: 'landmark',
+      x: cabX,
+      z: cabZ,
+      color: '#F59E0B',
+      priority: 11,
     },
     {
       id: 'ds_catedral',
       label: 'LA CATEDRAL',
       shortLabel: 'LA CATEDRAL',
       kind: 'district',
-      x: cabX + 80,
-      z: cabZ + 120,
-      priority: 11,
+      x: catX + 60,
+      z: catZ + 60,
+      priority: 12,
     },
     {
-      id: 'ds_sanroque',
+      id: 'ds_lasmercedes',
       label: 'LAS MERCEDES',
       shortLabel: 'LAS MERCEDES',
       kind: 'district',
-      x: artMidX + 260,
-      z: artMidZ + 220,
-      priority: 12,
+      x: gsX + 360,
+      z: gsZ + 120,
+      priority: 13,
     },
   ];
 
@@ -948,12 +1082,15 @@ export function buildAsuncionLevelJson(
         facingYaw,
       },
       asuncionLandmarks: {
-        panteon: { x: panX, z: panZ, yaw: 0.34 },
+        panteon: { x: panX, z: panZ, yaw: panYaw },
         palacio: { x: palX, z: palZ, yaw: 0.32 },
+        cabildo: { x: cabX, z: cabZ, yaw: 0.34 },
+        plazaUruguaya: { x: uruX, z: uruZ, yaw: 0.56 },
+        iglesiaSanJose: { x: sanJoseX, z: sanJoseZ, yaw: -2.95 },
+        itauEspana: { x: itauX, z: itauZ, yaw: -3.02 },
         oficinaArai: { x: araiX, z: araiZ, yaw: facingYaw, rooftopY },
       },
       heroArchSlots: {
-        yamanoteViaductBays,
         shopfrontBlocks: [],
       },
       waterPolygons,
@@ -969,11 +1106,14 @@ export function buildAsuncionLevelJson(
       slidePortals,
       streetBarriers,
       hazards,
+      lomadas,
+      baches,
+      collectibles,
       streetSegments,
       scrambleDriftLoop: {
         center: driftCenter,
         semiAxes: [14.5, 11.5],
-        angleRad: 0.34,
+        angleRad: 0.56,
         cars: driftCars,
         points: driftPoints,
       },
@@ -1003,10 +1143,10 @@ export function buildAsuncionLevelJson(
       })),
       crosswalks,
       scramblePolygon: [
-        [panX - 24, panZ - 24],
-        [panX + 28, panZ - 24],
-        [panX + 28, panZ + 24],
-        [panX - 24, panZ + 24],
+        [wFirst.x - 24, wFirst.z - 24],
+        [wFirst.x + 28, wFirst.z - 24],
+        [wFirst.x + 28, wFirst.z + 24],
+        [wFirst.x - 24, wFirst.z + 24],
       ],
     },
     overview: {
@@ -1021,14 +1161,14 @@ export function buildAsuncionLevelJson(
         metro: [],
         inokashira: [],
         ginza: [],
-        yamanote: roads.expressway,
+        yamanote: [],
       },
       labels: mapLabels,
     },
     minimap: {
       bounds: minimapBounds,
       roads: toUvLines([...roads.arterial, ...roads.secondary]),
-      rails: toUvLines(roads.expressway),
+      rails: [],
       river: [],
       waterPolygons,
       landmarks: mapLabels,

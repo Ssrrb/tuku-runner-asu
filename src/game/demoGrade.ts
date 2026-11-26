@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 
 export function probeSoftwareGl(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
   try {
@@ -24,7 +25,7 @@ export function probeSoftwareGl(gl: WebGLRenderingContext | WebGL2RenderingConte
 const DemoGradeShader = {
   uniforms: {
     tDiffuse: { value: null },
-    uExposure: { value: 1.18 },
+    uExposure: { value: 1.15 },
     uVignette: { value: 0.14 },
     uGrain: { value: 0.006 },
     uTime: { value: 0.0 },
@@ -97,6 +98,7 @@ const DemoGradeShader = {
 
 export class DemoGradePipeline {
   private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
   private gradePass: ShaderPass | null = null;
 
   constructor(
@@ -116,11 +118,24 @@ export class DemoGradePipeline {
       this.composer.setPixelRatio(renderer.getPixelRatio());
       this.composer.setSize(w, h);
       this.composer.addPass(new RenderPass(scene, camera));
+      this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.34, 0.42, 0.86);
+      this.composer.addPass(this.bloomPass);
       this.gradePass = new ShaderPass(DemoGradeShader);
       this.composer.addPass(this.gradePass);
     } else {
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.18;
+      renderer.toneMappingExposure = 1.15;
+    }
+  }
+
+  setGrading(exposure: number, bloomStrength: number): void {
+    if (this.gradePass) {
+      this.gradePass.uniforms.uExposure.value = exposure;
+    } else {
+      this.renderer.toneMappingExposure = exposure;
+    }
+    if (this.bloomPass) {
+      this.bloomPass.strength = bloomStrength;
     }
   }
 
@@ -132,6 +147,9 @@ export class DemoGradePipeline {
     this.camera.updateProjectionMatrix();
     if (this.composer) {
       this.composer.setSize(w, h);
+    }
+    if (this.bloomPass) {
+      this.bloomPass.setSize(w, h);
     }
     if (this.gradePass) {
       this.gradePass.uniforms.uAspect.value = w / h;
@@ -149,6 +167,7 @@ export class DemoGradePipeline {
   }
 
   dispose(): void {
+    this.bloomPass?.dispose();
     this.composer?.dispose();
   }
 }

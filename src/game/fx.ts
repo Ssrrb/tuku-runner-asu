@@ -27,6 +27,8 @@ export interface FxFrame {
   sparksActive: boolean;
   heroVisible: boolean;
   rainVisible: boolean;
+  petalMode: 'petals' | 'fireflies' | 'rain';
+  rainIntensity: number;
   sparkX: number;
   sparkY: number;
   sparkZ: number;
@@ -55,6 +57,8 @@ export function createFxFrame(): FxFrame {
     sparksActive: false,
     heroVisible: true,
     rainVisible: true,
+    petalMode: 'petals',
+    rainIntensity: 0.15,
     sparkX: 0,
     sparkY: 0,
     sparkZ: 0,
@@ -208,6 +212,7 @@ interface Spark {
   floorY: number;
   age: number;
   life: number;
+  tint: number; // 0 = fire/gold, 1 = cyan water/shield, 2 = emerald terere, 3 = red/white/blue firework
 }
 
 interface ArcBolt {
@@ -253,6 +258,7 @@ export class NeonFx {
     floorY: 0,
     age: 0,
     life: 0.35,
+    tint: 0,
   }));
   private sparkCursor = 0;
   private sparkAccum = 0;
@@ -392,7 +398,7 @@ export class NeonFx {
     a.to.copy(to);
   }
 
-  sparkBurst(e: THREE.Vector3, count: number, n = 1, r = 2.8, floor = 0): void {
+  sparkBurst(e: THREE.Vector3, count: number, n = 1, r = 2.8, floor = 0, tint = 0): void {
     for (let k = 0; k < count; k++) {
       const t = this.rand() * Math.PI * 2;
       const a = (2.8 + this.rand() * 6.8) * n;
@@ -405,7 +411,53 @@ export class NeonFx {
         Math.sin(t) * a,
         0.26 + this.rand() * 0.32,
         floor,
+        tint,
       );
+    }
+  }
+
+  waterSplash(e: THREE.Vector3): void {
+    this.sparkBurst(e, 26, 1.3, 4.2, Math.max(0, e.y - 0.1), 1);
+  }
+
+  shieldBurst(e: THREE.Vector3): void {
+    this.sparkBurst(e, 32, 1.85, 3.6, Math.max(0, e.y - 0.5), 1);
+    if (this.mapsWaveTime < 0 && this.finaleShockTime < 0) {
+      this.ringNode.position.set(e.x, Math.max(0.12, e.y), e.z);
+      this.ringMat.color.setHex(0x38bdf8);
+      this.ringNode.scale.setScalar(1.8);
+      this.ringMat.opacity = 0.62;
+      this.ringNode.visible = true;
+      this.mapsWaveTime = 0.72;
+    }
+  }
+
+  chipaBurst(e: THREE.Vector3, tint = 0): void {
+    this.sparkBurst(e, 14, 0.95, 2.5, Math.max(0, e.y - 0.6), tint);
+  }
+
+  finaleFireworks(center: THREE.Vector3): void {
+    for (let b = 0; b < 3; b++) {
+      const ang = (b / 3) * Math.PI * 2 + this.rand() * 0.8;
+      const ox = center.x + Math.cos(ang) * (5 + this.rand() * 6);
+      const oy = center.y + 4.5 + this.rand() * 5;
+      const oz = center.z + Math.sin(ang) * (5 + this.rand() * 6);
+      for (let k = 0; k < 22; k++) {
+        const theta = this.rand() * Math.PI * 2;
+        const phi = this.rand() * Math.PI - Math.PI * 0.5;
+        const spd = 4.5 + this.rand() * 7.5;
+        this.spawnSpark(
+          ox,
+          oy,
+          oz,
+          Math.cos(theta) * Math.cos(phi) * spd,
+          Math.sin(phi) * spd + 2.5,
+          Math.sin(theta) * Math.cos(phi) * spd,
+          0.55 + this.rand() * 0.45,
+          center.y,
+          3 + (b % 3), // 3=red, 4=white, 5=blue tricolor firework
+        );
+      }
     }
   }
 
@@ -421,6 +473,7 @@ export class NeonFx {
     this.ringNode.position.set(x, 22.18, z);
     this.ringMat.color.setHex(0xff4f00);
     this.ringNode.visible = true;
+    this.finaleFireworks(this._a.set(x, 22.2, z));
   }
 
   roofVault(t: THREE.Vector3): void {
@@ -445,6 +498,7 @@ export class NeonFx {
     vz: number,
     life = 0.32,
     floorY = 0,
+    tint = 0,
   ): void {
     const u = this.sparks[this.sparkCursor];
     this.sparkCursor = (this.sparkCursor + 1) % NeonFx.kSparks;
@@ -458,6 +512,7 @@ export class NeonFx {
     u.floorY = floorY;
     u.age = 0;
     u.life = Math.max(0.08, life);
+    u.tint = tint;
   }
 
   update(dt: number, f: FxFrame): void {
@@ -633,44 +688,106 @@ export class NeonFx {
       this.shadowMat.opacity = Math.max(0, Math.min(0.64, 0.64 * Math.exp(-0.95 * h)));
     }
 
-    // --- rain
+    // --- weather atmosphere: Tajy petals / nocturnal fireflies / storm rain
     {
-      const alpha = 0.04 + 0.19 * Math.max(0, Math.min(1, f.mapsMorph));
-      const lx = -0.12;
-      const ly = -1.15;
-      const lz = -0.08;
-      const len = Math.sqrt(lx * lx + ly * ly + lz * lz);
-      const dx = lx / len;
-      const dy = ly / len;
-      const dz = lz / len;
-      for (let e = 0; e < NeonFx.kRain; e++) {
-        const a = this.rainSeeds[e * 4];
-        const o0 = this.rainSeeds[e * 4 + 1];
-        const s0 = this.rainSeeds[e * 4 + 2];
-        const c0 = this.rainSeeds[e * 4 + 3];
-        const l = (((o0 - f.time * c0) % 28) + 28) % 28;
-        const px = camX + a;
-        const py = Math.max(0.2, camY - 10 + l);
-        const pz = camZ + s0;
-        const dist = Math.sqrt(a * a + (py - camY) * (py - camY) + s0 * s0);
-        this.rainBatch.setInstance(
-          e,
-          px + lx * 0.5,
-          py + ly * 0.5,
-          pz + lz * 0.5,
-          Math.max(0.012, dist * f.pixelSize * 1.4),
-          len,
-          dx,
-          dy,
-          dz,
-          this._rainCol.r,
-          this._rainCol.g,
-          this._rainCol.b,
-          alpha,
-        );
+      const morph = Math.max(0, Math.min(1, f.mapsMorph));
+      if (f.petalMode === 'petals') {
+        const count = Math.floor(NeonFx.kRain * 0.45);
+        for (let e = 0; e < count; e++) {
+          const a = this.rainSeeds[e * 4];
+          const o0 = this.rainSeeds[e * 4 + 1];
+          const s0 = this.rainSeeds[e * 4 + 2];
+          const spd = 2.6 + (this.rainSeeds[e * 4 + 3] % 2.4);
+          const l = (((o0 - f.time * spd) % 24) + 24) % 24;
+          const sway = Math.sin(f.time * 1.4 + e * 0.9) * 1.3;
+          const px = camX + a + sway;
+          const py = Math.max(0.2, camY - 8 + l);
+          const pz = camZ + s0 + Math.cos(f.time * 1.1 + e) * 1.1;
+          const gold = e % 4 === 0;
+          this.rainBatch.setInstance(
+            e,
+            px,
+            py,
+            pz,
+            0.11,
+            0.19,
+            0.35,
+            -0.88,
+            0.25,
+            gold ? 0.98 : 0.96,
+            gold ? 0.80 : 0.45,
+            gold ? 0.15 : 0.72,
+            0.62 * morph,
+          );
+        }
+        this.rainBatch.commit(count);
+      } else if (f.petalMode === 'fireflies') {
+        const count = Math.floor(NeonFx.kRain * 0.32);
+        for (let e = 0; e < count; e++) {
+          const a = this.rainSeeds[e * 4];
+          const o0 = this.rainSeeds[e * 4 + 1];
+          const s0 = this.rainSeeds[e * 4 + 2];
+          const l = (((o0 + f.time * 0.85) % 22) + 22) % 22;
+          const px = camX + a + Math.sin(f.time * 0.9 + e) * 1.6;
+          const py = Math.max(0.3, camY - 9 + l);
+          const pz = camZ + s0 + Math.cos(f.time * 0.8 + e * 1.3) * 1.6;
+          const tw = 0.45 + 0.55 * Math.sin(f.time * 4.2 + e * 2.1);
+          const cyan = e % 3 === 0;
+          this.rainBatch.setInstance(
+            e,
+            px,
+            py,
+            pz,
+            0.09,
+            0.09,
+            0,
+            1,
+            0,
+            cyan ? 0.25 : 0.98,
+            cyan ? 0.82 : 0.88,
+            cyan ? 1.0 : 0.35,
+            0.58 * tw * morph,
+          );
+        }
+        this.rainBatch.commit(count);
+      } else {
+        const alpha = (0.08 + 0.32 * Math.max(0.2, f.rainIntensity)) * morph;
+        const lx = -0.22;
+        const ly = -1.75;
+        const lz = -0.14;
+        const len = Math.sqrt(lx * lx + ly * ly + lz * lz);
+        const dx = lx / len;
+        const dy = ly / len;
+        const dz = lz / len;
+        for (let e = 0; e < NeonFx.kRain; e++) {
+          const a = this.rainSeeds[e * 4];
+          const o0 = this.rainSeeds[e * 4 + 1];
+          const s0 = this.rainSeeds[e * 4 + 2];
+          const c0 = this.rainSeeds[e * 4 + 3] * (0.95 + 0.55 * f.rainIntensity);
+          const l = (((o0 - f.time * c0) % 28) + 28) % 28;
+          const px = camX + a;
+          const py = Math.max(0.2, camY - 10 + l);
+          const pz = camZ + s0;
+          const dist = Math.sqrt(a * a + (py - camY) * (py - camY) + s0 * s0);
+          this.rainBatch.setInstance(
+            e,
+            px + lx * 0.5,
+            py + ly * 0.5,
+            pz + lz * 0.5,
+            Math.max(0.015, dist * f.pixelSize * 1.55),
+            len,
+            dx,
+            dy,
+            dz,
+            this._rainCol.r,
+            this._rainCol.g,
+            this._rainCol.b,
+            alpha,
+          );
+        }
+        this.rainBatch.commit(NeonFx.kRain);
       }
-      this.rainBatch.commit(NeonFx.kRain);
-      this.rainBatch.mesh.visible = f.rainVisible;
+      this.rainBatch.mesh.visible = f.rainVisible && morph > 0.04;
     }
 
     // --- drift smoke
@@ -708,9 +825,30 @@ export class NeonFx {
       const heat = Math.max(0, Math.min(1, 1 - l.age / l.life));
       const len = Math.max(0.16, Math.min(1.35, 0.18 + sp * 0.072));
       const w = 0.036 * (0.75 + heat * 0.55);
-      const r = 1.0;
-      const g = lerp(0.4, 1.0, heat);
-      const b = lerp(0.22, 1.0, heat);
+      let r = 1.0;
+      let g = lerp(0.4, 1.0, heat);
+      let b = lerp(0.22, 1.0, heat);
+      if (l.tint === 1) {
+        r = lerp(0.15, 0.72, heat);
+        g = lerp(0.68, 0.96, heat);
+        b = 1.0;
+      } else if (l.tint === 2) {
+        r = lerp(0.08, 0.45, heat);
+        g = 1.0;
+        b = lerp(0.45, 0.82, heat);
+      } else if (l.tint === 3) {
+        r = 1.0;
+        g = lerp(0.16, 0.45, heat);
+        b = lerp(0.16, 0.35, heat);
+      } else if (l.tint === 4) {
+        r = 1.0;
+        g = 1.0;
+        b = 1.0;
+      } else if (l.tint === 5) {
+        r = lerp(0.18, 0.55, heat);
+        g = lerp(0.42, 0.78, heat);
+        b = 1.0;
+      }
       const gain = 1.8 + 1.4 * heat;
       this.sparkBatch.setInstance(
         a++,

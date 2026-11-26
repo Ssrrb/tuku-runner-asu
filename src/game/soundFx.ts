@@ -147,6 +147,97 @@ export class SoundFx {
     src.start();
   }
 
+  playSynth(
+    kind:
+      | 'chipa'
+      | 'terere'
+      | 'shield_up'
+      | 'shield_break'
+      | 'lomada'
+      | 'splash'
+      | 'turbo'
+      | 'thunder',
+  ): void {
+    if (this._muted) return;
+    const nowMs = performance.now();
+    const key = `synth_${kind}`;
+    const minGap = kind === 'chipa' ? 45 : kind === 'thunder' ? 1400 : 95;
+    if (nowMs - (this.lastMs.get(key) ?? -100000) < minGap) return;
+    this.lastMs.set(key, nowMs);
+
+    try {
+      if (!this.ctx) {
+        const AC =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (AC) this.ctx = new AC();
+      }
+      if (!this.ctx) return;
+      if (this.ctx.state === 'suspended') void this.ctx.resume();
+    } catch {
+      return;
+    }
+
+    const ctx = this.ctx;
+    const t0 = ctx.currentTime;
+
+    const tone = (
+      freqA: number,
+      freqB: number,
+      dur: number,
+      type: OscillatorType,
+      peak: number,
+      delay = 0,
+    ) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freqA, t0 + delay);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(30, freqB), t0 + delay + dur);
+      g.gain.setValueAtTime(0.001, t0 + delay);
+      g.gain.linearRampToValueAtTime(peak, t0 + delay + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0008, t0 + delay + dur);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(t0 + delay);
+      osc.stop(t0 + delay + dur + 0.02);
+    };
+
+    switch (kind) {
+      case 'chipa':
+        tone(680, 1020, 0.11, 'triangle', 0.14);
+        tone(1020, 1360, 0.1, 'sine', 0.1, 0.05);
+        break;
+      case 'terere':
+        tone(420, 630, 0.14, 'sine', 0.16);
+        tone(630, 940, 0.18, 'triangle', 0.14, 0.07);
+        break;
+      case 'shield_up':
+        tone(330, 660, 0.18, 'sine', 0.15);
+        tone(520, 1040, 0.24, 'triangle', 0.14, 0.06);
+        break;
+      case 'shield_break':
+        tone(760, 140, 0.26, 'sawtooth', 0.16);
+        tone(540, 95, 0.28, 'triangle', 0.15, 0.03);
+        break;
+      case 'lomada':
+        tone(190, 520, 0.19, 'triangle', 0.18);
+        break;
+      case 'splash':
+        tone(280, 95, 0.16, 'sawtooth', 0.11);
+        tone(180, 65, 0.19, 'sine', 0.13, 0.02);
+        break;
+      case 'turbo':
+        tone(260, 980, 0.34, 'sawtooth', 0.16);
+        tone(520, 1320, 0.38, 'triangle', 0.14, 0.05);
+        break;
+      case 'thunder':
+        tone(95, 36, 0.72, 'sawtooth', 0.14);
+        tone(68, 28, 0.85, 'triangle', 0.16, 0.06);
+        break;
+    }
+  }
+
   setRailGrind(active: boolean, speedNorm = 0.85): void {
     const sn = Math.max(0, Math.min(1, speedNorm));
     const v = active && !this._muted ? 0.55 + 0.45 * sn : 0.0;

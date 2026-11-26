@@ -197,7 +197,6 @@ function buildMapCache(level: ShibuyaLevel): MapCache {
 
   const routeLines: XZ[][] = [level.waypoints.map((w) => ({ x: w.x, z: w.z }))];
   const streaks: Streak[] = [];
-  const rails = (ov.rails as Record<string, any>) ?? {};
   const roads = (ov.roads as Record<string, any>) ?? {};
 
   const addStreaks = (
@@ -226,8 +225,6 @@ function buildMapCache(level: ShibuyaLevel): MapCache {
   };
 
   addStreaks(ShibuyaLevel.lines(roads.arterial), '56, 189, 248', 420, 10, 2, 220);
-  addStreaks(ShibuyaLevel.lines(roads.expressway), '251, 191, 36', 480, 12, 2, 180);
-  addStreaks(ShibuyaLevel.lines(rails.yamanote), '110, 231, 183', 440, 10, 2, 220);
   addStreaks(routeLines, '255, 255, 255', 560, 16, 12, 100);
 
   const offscreen = document.createElement('canvas');
@@ -412,15 +409,6 @@ function buildMapCache(level: ShibuyaLevel): MapCache {
   strokeLines(expressway, '#8E6E2B', 22);
   strokeLines(expressway, '#C59F47', 3, [20, 16]);
 
-  const yamanote = ShibuyaLevel.lines(rails.yamanote);
-  strokeLines(ShibuyaLevel.lines(rails.metro), '#8B5CF6', 8, [16, 12]);
-  strokeLines(ShibuyaLevel.lines(rails.inokashira), '#38BDF8', 9, [20, 12]);
-  strokeLines(ShibuyaLevel.lines(rails.ginza), '#F59E0B', 10, [22, 12]);
-  if (yamanote.length > 0) {
-    strokeLines(yamanote, '#173D24', 12);
-    strokeLines(yamanote, '#34A853', 7, [22, 12]);
-  }
-
   strokeLines(arterial, 'rgba(56, 189, 248, 0.22)', 15);
   strokeLines(secondary, 'rgba(56, 189, 248, 0.14)', 9);
   strokeLines(routeLines, 'rgba(56, 189, 248, 0.34)', 42);
@@ -447,7 +435,7 @@ function buildMapCache(level: ShibuyaLevel): MapCache {
   ctx.stroke();
 
   // Collision-aware labeler
-  paintLabels(ctx, level, minX, spanX, minZ, spanZ, expressway, yamanote, bt);
+  paintLabels(ctx, level, minX, spanX, minZ, spanZ, expressway, bt);
 
   // Pre-bake cool-night color matrix once into the 4096px cache canvas
   // [1.15, 0, 0, -7; 0, 1.2, 0, -6; 0.15, 0, 1.15, -4]
@@ -485,7 +473,6 @@ function paintLabels(
   minZ: number,
   spanZ: number,
   expressway: XZ[][],
-  yamanote: XZ[][],
   beacon: PolyPt,
 ): void {
   const d = (x: number) => dCoord(x, minX, spanX);
@@ -494,7 +481,6 @@ function paintLabels(
   const a = (py: number) => minZ + (py / TEX) * spanZ;
   const dX = TEX / spanX;
   const dZ = TEX / spanZ;
-  void yamanote;
 
   const expSegs: number[][] = [];
   for (const l of expressway) {
@@ -544,8 +530,8 @@ function paintLabels(
 
   const route = level.waypoints;
   const start = route.length > 0 ? route[0] : null;
-  const se = d(start?.x ?? -560);
-  const ce = f(start?.z ?? -410);
+  const se = d(start?.x ?? -1586);
+  const ce = f(start?.z ?? 38);
   reserve(se - 78, ce - 78, se + 78, ce + 78);
   reserve(beacon.x - 92, beacon.y - 92, beacon.x + 92, beacon.y + 92);
 
@@ -929,7 +915,7 @@ function paintRings(ctx: CanvasRenderingContext2D, cache: MapCache, time: number
   ctx.arc(startX, startY, 6, 0, Math.PI * 2);
   ctx.fill();
 
-  // Finish beacon (Mercado 4)
+  // Finish beacon (Oficina Arai)
   ring(bx, by, 96, `rgba(110, 165, 245, ${(0.72 + 0.12 * pulse).toFixed(3)})`, 12);
   ring(bx, by, 56, 'rgba(222, 168, 205, 0.6)', 8);
 

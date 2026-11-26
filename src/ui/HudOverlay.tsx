@@ -1,4 +1,5 @@
 import React from 'react';
+import { WEATHER_PRESETS } from '../game/asuncionTheme';
 import {
   ActionCallout,
   AppPhase,
@@ -26,6 +27,8 @@ interface HudOverlayProps {
   onTogglePhoto: () => void;
   onPlayAgain: () => void;
   onPhotoPreset: (preset: PhotoPreset) => void;
+  onCycleWeather?: () => void;
+  onActivateTerere?: () => void;
 }
 
 export function HudOverlay({
@@ -38,6 +41,8 @@ export function HudOverlay({
   onTogglePhoto,
   onPlayAgain,
   onPhotoPreset,
+  onCycleWeather,
+  onActivateTerere,
 }: HudOverlayProps) {
   if (!state.isGameplay) return null;
 
@@ -55,8 +60,9 @@ export function HudOverlay({
           photo ? 'pointer-events-none -translate-y-2 opacity-0' : 'opacity-100'
         }`}
       >
-        <div className="pointer-events-auto fixed top-5 left-5">
+        <div className="pointer-events-auto fixed top-5 left-5 flex flex-col items-start gap-2">
           <TelemetryPill state={state} compact={compact} />
+          <AsuncionStatusStrip state={state} onActivateTerere={onActivateTerere} />
         </div>
         <div className="pointer-events-auto fixed top-5 right-5">
           <ActionsPill
@@ -65,6 +71,7 @@ export function HudOverlay({
             onToggleAutoPilot={onToggleAutoPilot}
             onToggleMute={onToggleMute}
             onTogglePhoto={onTogglePhoto}
+            onCycleWeather={onCycleWeather}
           />
         </div>
       </div>
@@ -100,8 +107,9 @@ export function HudOverlay({
                 textClass="text-[#CBD5E1]"
                 items={[
                   { keys: ['A', 'D'], label: 'Carriles', slash: true },
-                  { keys: ['Espacio'], label: 'Saltar / Techo' },
+                  { keys: ['Espacio'], label: 'Saltar / Colectivo' },
                   { keys: ['S'], label: 'Deslizar' },
+                  { keys: ['E'], label: 'Tereré Turbo' },
                 ]}
               />
             </GlassDock>
@@ -295,8 +303,15 @@ function MoveBadge({ move }: { move: ParkourMove }) {
     case ParkourMove.overcharge:
       cls = 'text-[#FFF3EC] bg-[#FF4F00]/[0.30] shadow-[0_0_12px_rgba(255,79,0,0.42)]';
       break;
+    case ParkourMove.terereTurbo:
+      cls = 'text-[#6EE7B7] bg-[#10B981]/[0.28] shadow-[0_0_12px_rgba(16,185,129,0.48)]';
+      break;
     case ParkourMove.roofVault:
+    case ParkourMove.surfColectivo:
       cls = 'text-[#7DD3FC] bg-[#38BDF8]/[0.22] shadow-[0_0_10px_rgba(56,189,248,0.28)]';
+      break;
+    case ParkourMove.lomada:
+      cls = 'text-[#FDE68A] bg-[#F59E0B]/[0.25]';
       break;
     case ParkourMove.stumble:
     case ParkourMove.carDeflect:
@@ -320,24 +335,102 @@ function MoveBadge({ move }: { move: ParkourMove }) {
   );
 }
 
+function AsuncionStatusStrip({
+  state,
+  onActivateTerere,
+}: {
+  state: GameState;
+  onActivateTerere?: () => void;
+}) {
+  const chargePct = Math.round(state.terereCharge * 100);
+  const turboReady = state.terereCharge >= 0.5 && state.phase === AppPhase.playing;
+  const turboActive = state.terereTurboTimer > 0;
+
+  return (
+    <GlassDock className="flex h-[34px] items-center gap-2.5 rounded-full px-3">
+      <div className="flex items-center gap-1.5">
+        <span className="h-2 w-2 rounded-full bg-[#F59E0B] shadow-[0_0_8px_rgba(245,158,11,0.75)]" />
+        <span className="font-ui text-[10.5px] font-semibold tracking-[0.06em] text-[#94A3B8]">
+          CHIPA
+        </span>
+        <span className="font-mono-tab text-[12.5px] font-bold text-[#FDE68A]">
+          {state.chipas}
+        </span>
+      </div>
+
+      <div className="h-3.5 w-px bg-[#94A3B8]/[0.16]" />
+
+      <button
+        type="button"
+        disabled={!turboReady}
+        onClick={onActivateTerere}
+        className={`font-ui inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold transition-all ${
+          turboActive
+            ? 'bg-[#10B981]/[0.28] text-[#6EE7B7] shadow-[0_0_10px_rgba(16,185,129,0.45)]'
+            : turboReady
+              ? 'cursor-pointer bg-[#10B981]/[0.20] text-[#6EE7B7] hover:bg-[#10B981]/[0.32]'
+              : 'text-[#94A3B8]'
+        }`}
+      >
+        <span>{turboActive ? `TURBO ${state.terereTurboTimer.toFixed(1)}s` : `TERERÉ ${chargePct}%`}</span>
+        {turboReady && !turboActive && <Kbd label="E" pill />}
+      </button>
+
+      {state.hasShield && (
+        <>
+          <div className="h-3.5 w-px bg-[#94A3B8]/[0.16]" />
+          <span className="font-ui inline-flex items-center gap-1 text-[11px] font-bold tracking-[0.04em] text-[#7DD3FC]">
+            <span className="h-2 w-2 rounded-full bg-[#38BDF8] shadow-[0_0_8px_rgba(56,189,248,0.85)]" />
+            ESCUDO ÑANDUTÍ
+          </span>
+        </>
+      )}
+
+      {state.gameMode === 'infinito' && (
+        <>
+          <div className="h-3.5 w-px bg-[#94A3B8]/[0.16]" />
+          <span className="font-mono-tab text-[11px] font-bold tracking-[0.05em] text-[#FFB480]">
+            VUELTA {state.lap}
+          </span>
+        </>
+      )}
+    </GlassDock>
+  );
+}
+
 function ActionsPill({
   state,
   compact,
   onToggleAutoPilot,
   onToggleMute,
   onTogglePhoto,
+  onCycleWeather,
 }: {
   state: GameState;
   compact: boolean;
   onToggleAutoPilot: () => void;
   onToggleMute: () => void;
   onTogglePhoto: () => void;
+  onCycleWeather?: () => void;
 }) {
   const auto = state.autoPilot;
   const pad = compact ? 'px-2.5' : 'px-3';
 
   return (
     <GlassDock className="flex h-[52px] items-center gap-1 rounded-full px-2 py-1.5">
+      {onCycleWeather && (
+        <>
+          <button
+            type="button"
+            onClick={onCycleWeather}
+            className={`font-ui inline-flex h-[34px] shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full ${pad} text-[12.5px] font-semibold leading-none text-[#7DD3FC] transition-all duration-150 hover:-translate-y-px hover:bg-[#38BDF8]/[0.14] active:scale-[0.97]`}
+          >
+            {WEATHER_PRESETS[state.weather].label}
+          </button>
+          <div className="mx-[2px] h-5 w-px bg-[#94A3B8]/[0.12]" />
+        </>
+      )}
+
       {state.demo && (
         <>
           <button
@@ -575,8 +668,8 @@ function PhotoModeBar({
 }) {
   const presets: { p: PhotoPreset; key: string; label: string }[] = [
     { p: PhotoPreset.hero, key: '1', label: 'Tuku' },
-    { p: PhotoPreset.scramble, key: '2', label: 'Palacio' },
-    { p: PhotoPreset.skyline, key: '3', label: 'Mercado 4' },
+    { p: PhotoPreset.scramble, key: '2', label: 'Panteón' },
+    { p: PhotoPreset.skyline, key: '3', label: 'Oficina Arai' },
   ];
 
   return (

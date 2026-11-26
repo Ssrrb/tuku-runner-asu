@@ -40,7 +40,7 @@ export class GlbLibrary {
     const [tower, props, arch, fleet] = await Promise.all([
       optionalOne('google_shibuya_tower', 'Preparando hitos de Asunción...'),
       one('shibuya_props', 'Cargando señalización y portales...'),
-      one('shibuya_arch', 'Cargando viaducto de la Costanera...'),
+      one('shibuya_arch', 'Cargando carteles y fachadas de Asunción...'),
       one('tokyo_fleet', 'Cargando tránsito de Asunción...'),
     ]);
     lib.googleTower = tower;

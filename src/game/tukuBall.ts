@@ -11,8 +11,11 @@ export class TukuBall {
   private readonly mesh: THREE.Mesh;
   private readonly mat: THREE.MeshStandardMaterial;
   private readonly geo: THREE.SphereGeometry;
+
   readonly light: THREE.PointLight;
   private rollAngle = 0;
+  private shieldActive = false;
+  private turboActive = false;
 
   constructor(private readonly albedo: THREE.Texture) {
     this.root.name = 'TukuWorldRoot';
@@ -24,9 +27,9 @@ export class TukuBall {
       color: 0xffffff,
       map: albedo,
       emissive: new THREE.Color('#2F7CC1'),
-      emissiveIntensity: 0.18,
-      roughness: 0.62,
-      metalness: 0.0,
+      emissiveIntensity: 0.22,
+      roughness: 0.46,
+      metalness: 0.1,
     });
     this.mesh = new THREE.Mesh(this.geo, this.mat);
     this.mesh.name = 'TukuMesh';
@@ -34,8 +37,7 @@ export class TukuBall {
     this.body.add(this.roll);
     this.root.add(this.body);
 
-    // Three.js PointLight(#FFE680, .3, 10.5, 2)
-    this.light = new THREE.PointLight('#FFE680', 0.3, 10.5, 2);
+    this.light = new THREE.PointLight('#FFE680', 0.35, 10.5, 2);
     this.light.name = 'TukuPointLight';
     this.light.position.set(0, 0.22, -0.32);
     this.root.add(this.light);
@@ -47,6 +49,14 @@ export class TukuBall {
 
   attach(parent: THREE.Object3D): void {
     parent.add(this.root);
+  }
+
+  setShieldActive(active: boolean): void {
+    this.shieldActive = active;
+  }
+
+  setTurboActive(active: boolean): void {
+    this.turboActive = active;
   }
 
   placeRoot(x: number, y: number, z: number, yaw: number): void {
@@ -89,6 +99,21 @@ export class TukuBall {
     this.body.quaternion.set(q[0], q[1], q[2], q[3]);
     this.body.scale.set(sx, sy, sx);
     this.roll.rotation.x = this.rollAngle;
+
+    const oc = p.overchargeRatio ?? 0;
+    if (this.turboActive) {
+      this.mat.emissive.set('#10B981');
+      this.mat.emissiveIntensity = 0.58;
+      this.light.color.set('#34D399');
+    } else if (this.shieldActive) {
+      this.mat.emissive.set('#38BDF8');
+      this.mat.emissiveIntensity = 0.42 + 0.12 * Math.sin(p.time * 5.0);
+      this.light.color.set('#38BDF8');
+    } else {
+      this.mat.emissive.set('#2F7CC1');
+      this.mat.emissiveIntensity = 0.2 + oc * 0.25;
+      this.light.color.set('#FFE680');
+    }
   }
 
   dispose(): void {

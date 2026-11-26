@@ -16,7 +16,6 @@ interface MinimapLabel {
 interface MinimapData {
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
   roads: XZ[][];
-  rails: XZ[][];
   river: XZ[][];
   waterPolygons: XZ[][];
   buildings: XZ[][];
@@ -59,7 +58,6 @@ function getMinimapData(level: ShibuyaLevel): MinimapData {
   };
 
   const roads = uvLines(level.minimap.roads);
-  const rails = uvLines(level.minimap.rails);
   let river = uvLines(level.minimap.river);
   if (river.length === 0 && (level.meta.shibuyaRiver as any)?.points) {
     river = [ShibuyaLevel.pts((level.meta.shibuyaRiver as any).points)];
@@ -104,16 +102,17 @@ function getMinimapData(level: ShibuyaLevel): MinimapData {
   });
 
   const priority: Record<string, number> = {
-    lm_mercado4: 0,
+    lm_arai: 0,
     lm_panteon: 1,
-    lm_palacio: 2,
-    pk_bicentenario: 3,
-    st_costanera: 4,
-    wt_bahia: 5,
-    st_peru: 6,
-    st_pettirossi: 7,
-    st_palma: 8,
-    pk_uruguaya: 9,
+    lm_itau_espana: 2,
+    pk_uruguaya: 3,
+    st_espana: 4,
+    st_peru: 5,
+    st_palma: 6,
+    lm_sanjose: 7,
+    lm_palacio: 8,
+    lm_cabildo: 9,
+    wt_bahia: 10,
   };
 
   const src =
@@ -123,10 +122,10 @@ function getMinimapData(level: ShibuyaLevel): MinimapData {
   for (const e of src) {
     const id = String(e.id ?? e.shortLabel ?? e.label);
     if (!(id in priority)) continue;
-    const isGoal = id === 'lm_mercado4';
+    const isGoal = id === 'lm_arai';
     labels.push({
       id,
-      text: isGoal ? 'MERCADO 4' : String(e.shortLabel ?? e.label).toUpperCase(),
+      text: isGoal ? 'OFICINA ARAI' : String(e.shortLabel ?? e.label).toUpperCase(),
       kind: String(e.kind ?? 'landmark'),
       x: Number(e.x),
       z: Number(e.z),
@@ -138,7 +137,6 @@ function getMinimapData(level: ShibuyaLevel): MinimapData {
   const built: MinimapData = {
     bounds: { minX, maxX, minZ, maxZ },
     roads,
-    rails,
     river,
     waterPolygons,
     buildings,
@@ -373,19 +371,6 @@ export function MinimapPill({
     ctx.lineWidth = 1.3;
     ctx.stroke();
 
-    // Rails
-    ctx.save();
-    ctx.lineCap = 'butt';
-    traceLines(data.rails);
-    ctx.strokeStyle = 'rgba(52, 168, 83, 0.28)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.setLineDash([4, 3]);
-    ctx.strokeStyle = 'rgba(52, 168, 83, 0.72)';
-    ctx.lineWidth = 1.1;
-    ctx.stroke();
-    ctx.restore();
-
     // Route: travelled (orange) + remaining (blue)
     const pts = data.route;
     const n = pts.length;
@@ -509,7 +494,7 @@ export function MinimapPill({
       const c = tX(l.x);
       const y = tZ(l.z);
       if (c < -4 || c > 248 || y < -4 || y > 140) continue;
-      const isGoal = l.id === 'lm_mercado4';
+      const isGoal = l.id === 'lm_arai';
       if (isGoal && c >= 126 && y >= 109) continue;
 
       const tw = ctx.measureText(l.text).width;
@@ -521,7 +506,7 @@ export function MinimapPill({
       } else if (isGoal) {
         const e = Math.ceil(d + 15);
         cand = [[e, -4], [e, -13], [e, 4], [-e, -6], [-e, -14], [0, -21]];
-      } else if (l.id === 'pk_bicentenario') {
+      } else if (l.id === 'pk_uruguaya') {
         const e = Math.ceil(d + 10);
         cand = [[0, 0], [e, 0], [0, -14], [0, 14], [-e, 0]];
       } else {

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { OsmSourceMode } from '../game/asuncionRoute';
+import { AsuncionWeather, GameMode, WEATHER_PRESETS } from '../game/asuncionTheme';
 import { ArcadeBackend } from '../services/arcadeBackend';
 import { PlayTriangleIcon } from './HudIcons';
 import { GlassDock, Kbd, PlasmaDot } from './UiTokens';
@@ -58,12 +59,17 @@ interface MapsTitleCardProps {
   osmBuildingCount?: number;
   osmError?: string | null;
   onSwitchOsm?: (mode: OsmSourceMode, forceRefresh?: boolean) => void;
+  weather?: AsuncionWeather;
+  gameMode?: GameMode;
+  onChangeWeather?: (w: AsuncionWeather) => void;
+  onChangeGameMode?: (m: GameMode) => void;
 }
 
 const DEFAULT_CONTROLS: ControlStripItem[] = [
   { keys: ['A', 'D'], label: 'Carriles', slash: true },
-  { keys: ['Espacio'], label: 'Saltar / Techo' },
+  { keys: ['Espacio'], label: 'Saltar / Colectivo' },
   { keys: ['S'], label: 'Deslizar' },
+  { keys: ['E'], label: 'Tereré Turbo' },
 ];
 
 export function MapsTitleCard({
@@ -75,6 +81,10 @@ export function MapsTitleCard({
   osmBuildingCount = 0,
   osmError = null,
   onSwitchOsm,
+  weather = 'atardecer',
+  gameMode = 'ruta',
+  onChangeWeather,
+  onChangeGameMode,
 }: MapsTitleCardProps) {
   const [, setTick] = useState(0);
   useEffect(() => ArcadeBackend.instance.subscribe(() => setTick((t) => t + 1)), []);
@@ -102,7 +112,7 @@ export function MapsTitleCard({
                   </span>
                 </div>
                 <p className="font-ui mt-[6px] pl-[18px] text-[13.5px] font-medium leading-[1.25] text-[#CBD5E1]">
-                  Panteón de los Héroes → Palacio de López · Costanera → Mercado 4
+                  Panteón de los Héroes → Plaza Uruguaya · Av. España → Oficina Arai · Google
                 </p>
               </div>
 
@@ -127,6 +137,62 @@ export function MapsTitleCard({
                 </button>
               )}
             </div>
+
+            {(onChangeGameMode || onChangeWeather) && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[#94A3B8]/[0.12] pt-2.5">
+                {onChangeGameMode && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-ui mr-1 whitespace-nowrap text-[11px] font-semibold tracking-[0.06em] text-[#94A3B8]">
+                      MODO
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onChangeGameMode('ruta')}
+                      className={`font-ui inline-flex h-7 shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full px-3 text-[11.5px] font-semibold transition-colors ${
+                        gameMode === 'ruta'
+                          ? 'bg-[#FF6B1A]/[0.24] text-[#FFB480] border border-[#FF6B1A]/[0.45]'
+                          : 'bg-white/[0.05] text-[#CBD5E1] border border-[#94A3B8]/[0.16] hover:bg-white/[0.1]'
+                      }`}
+                    >
+                      Ruta Histórica
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeGameMode('infinito')}
+                      className={`font-ui inline-flex h-7 shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full px-3 text-[11.5px] font-semibold transition-colors ${
+                        gameMode === 'infinito'
+                          ? 'bg-[#10B981]/[0.22] text-[#6EE7B7] border border-[#10B981]/[0.45]'
+                          : 'bg-white/[0.05] text-[#CBD5E1] border border-[#94A3B8]/[0.16] hover:bg-white/[0.1]'
+                      }`}
+                    >
+                      Circuito Libre ∞
+                    </button>
+                  </div>
+                )}
+
+                {onChangeWeather && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-ui mr-1 whitespace-nowrap text-[11px] font-semibold tracking-[0.06em] text-[#94A3B8]">
+                      CLIMA
+                    </span>
+                    {(['atardecer', 'noche', 'tormenta'] as AsuncionWeather[]).map((w) => (
+                      <button
+                        key={w}
+                        type="button"
+                        onClick={() => onChangeWeather(w)}
+                        className={`font-ui inline-flex h-7 shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full px-2.5 text-[11.5px] font-semibold transition-colors ${
+                          weather === w
+                            ? 'bg-[#38BDF8]/[0.22] text-[#7DD3FC] border border-[#38BDF8]/[0.45]'
+                            : 'bg-white/[0.05] text-[#CBD5E1] border border-[#94A3B8]/[0.16] hover:bg-white/[0.1]'
+                        }`}
+                      >
+                        {WEATHER_PRESETS[w].label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {onSwitchOsm && (
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#94A3B8]/[0.12] pt-2.5">

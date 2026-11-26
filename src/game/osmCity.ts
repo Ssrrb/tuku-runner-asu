@@ -45,9 +45,10 @@ export class FacadeTex {
 
     const tower = kind === 'tower';
     const commercial = kind === 'commercial';
-    s.fillStyle = tower ? '#2E405E' : commercial ? '#31425C' : '#324056';
+    const low = kind === 'low';
+    s.fillStyle = tower ? '#2E405E' : commercial ? '#3A465C' : '#6A4E42';
     s.fillRect(0, 0, size, size);
-    l.fillStyle = kind === 'low' ? '#10141C' : '#151D2C';
+    l.fillStyle = low ? '#1C1512' : '#151D2C';
     l.fillRect(0, 0, size, size);
 
     const f = tower ? 16 : commercial ? 12 : 8;
@@ -58,9 +59,9 @@ export class FacadeTex {
     for (let e = 0; e < f; e++) {
       const t = e * m;
       const n = e % 4 === 0;
-      s.fillStyle = n ? '#1A2538' : '#1F2B40';
+      s.fillStyle = low ? (n ? '#533B31' : '#5E4438') : n ? '#1A2538' : '#1F2B40';
       s.fillRect(t, 0, n ? 9 : 5, size);
-      s.fillStyle = '#364A6B';
+      s.fillStyle = low ? '#8A6352' : '#364A6B';
       s.fillRect(t + (n ? 9 : 5), 0, 2, size);
     }
 
@@ -68,22 +69,26 @@ export class FacadeTex {
       const t = e * h;
       const band = tower && (e === 6 || e === 13);
       const lit = tower && (e === 5 || e === 12);
-      const c = lit ? 0.82 : tower ? 0.46 : commercial ? 0.36 : 0.28;
-      const u = !band && (lit || r() < 0.7);
+      const c = lit ? 0.82 : tower ? 0.46 : commercial ? 0.36 : 0.34;
+      const u = !band && (lit || r() < 0.72);
       const pr = r();
       const g = lit
         ? '#DCEBFF'
-        : pr < 0.44
-          ? '#CBE2FF'
-          : pr < 0.76
-            ? '#FFD699'
-            : pr < 0.9
-              ? '#9AD0FF'
-              : '#FFB57A';
+        : low
+          ? pr < 0.55
+            ? '#FFE0A6'
+            : '#FFC27A'
+          : pr < 0.44
+            ? '#CBE2FF'
+            : pr < 0.76
+              ? '#FFD699'
+              : pr < 0.9
+                ? '#9AD0FF'
+                : '#FFB57A';
       const bh = band ? h * 0.84 : lit ? h * 0.16 : h * 0.26;
-      s.fillStyle = band ? '#162033' : tower ? '#1B2A42' : '#1D293E';
+      s.fillStyle = band ? '#162033' : tower ? '#1B2A42' : low ? '#7C5A4B' : '#1D293E';
       s.fillRect(0, t, size, bh);
-      s.fillStyle = tower ? '#435C82' : '#354868';
+      s.fillStyle = tower ? '#435C82' : low ? '#A17864' : '#354868';
       s.fillRect(0, t + bh - 3, size, 3);
       dd.fillStyle = '#C2C2C2';
       dd.fillRect(0, t, size, bh + 2);
@@ -109,7 +114,7 @@ export class FacadeTex {
           grad.addColorStop(1, '#12203A');
           s.fillStyle = grad;
         } else {
-          s.fillStyle = '#1D2C45';
+          s.fillStyle = low ? '#3E2B24' : '#1D2C45';
         }
         s.fillRect(ax, fy, pw, vh);
         dd.fillStyle = tower ? '#212121' : '#292929';
@@ -125,7 +130,7 @@ export class FacadeTex {
 
         if (u && r() < c) {
           const colHex = tower && !lit && r() < 0.25 ? '#FFD699' : g;
-          const alpha = lit ? 0.44 + r() * 0.28 : 0.22 + r() * 0.5;
+          const alpha = lit ? 0.44 + r() * 0.28 : 0.24 + r() * 0.52;
           const grad = l.createLinearGradient(0, fy, 0, fy + vh);
           const hexToRgba = (hx: string) => {
             const v = parseInt(hx.slice(1), 16);
@@ -412,14 +417,14 @@ export class OsmCity {
     };
 
     addBuf(towers, makeMat(tw, '#9AB4DC', '#A8CEFF', 0.78, 0.3), 'OsmAsuncionTowers');
-    addBuf(mids, makeMat(cm, '#96ACC9', '#D6E6FF', 0.68, 0.22), 'OsmAsuncionMidrise');
-    addBuf(lows, makeMat(lo, '#A4AFC4', '#FFD9A0', 0.62, 0.14), 'OsmAsuncionBlocks');
+    addBuf(mids, makeMat(cm, '#A8B7CC', '#FFE2B3', 0.68, 0.22), 'OsmAsuncionMidrise');
+    addBuf(lows, makeMat(lo, '#D6B298', '#FFD494', 0.65, 0.1), 'OsmAsuncionBlocks');
 
     const crownMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#243045'),
-      roughness: 0.72,
-      metalness: 0.3,
-      emissive: new THREE.Color('#0C1220'),
+      color: new THREE.Color('#3B2A26'),
+      roughness: 0.74,
+      metalness: 0.22,
+      emissive: new THREE.Color('#140E0C'),
       emissiveIntensity: 1.0,
       side: THREE.DoubleSide,
     });

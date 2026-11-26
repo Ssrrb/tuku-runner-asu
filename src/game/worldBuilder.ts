@@ -27,6 +27,13 @@ export class ShibuyaWorld {
   readonly wallRunMats: THREE.MeshStandardMaterial[] = [];
   beaconMat: THREE.MeshStandardMaterial | null = null;
   araiMat: THREE.MeshStandardMaterial | null = null;
+  asphaltMat: THREE.MeshStandardMaterial | null = null;
+  waterMat: THREE.MeshStandardMaterial | null = null;
+  readonly waterUniforms = {
+    uTime: { value: 0 },
+    uSunDir: { value: new THREE.Vector3(-0.62, 0.14, -0.77).normalize() },
+    uSunCol: { value: new THREE.Color('#FFD27D') },
+  };
 
   mapsOverlay!: THREE.Mesh;
   mapsOverlayMat!: THREE.MeshStandardMaterial;
@@ -138,6 +145,7 @@ export class ShibuyaWorld {
       envMapIntensity: 0.24,
       side: THREE.DoubleSide,
     });
+    this.asphaltMat = asphaltMat;
     this.disposables.push(asphaltMat);
     this.addBuf(asphalt, asphaltMat, 'AsuncionMirrorWetAsphalt');
 
@@ -201,6 +209,7 @@ export class ShibuyaWorld {
   private sidewalksAndMarkings(): void {
     const wps = this.level.waypoints;
     const side = new MeshBuf();
+    const curbs = new MeshBuf();
     const paint = new MeshBuf();
     const n = 7.25;
     const r = 4.4;
@@ -234,12 +243,12 @@ export class ShibuyaWorld {
         });
         const fx = l + g * e * (n - a * 0.35);
         const fz = u + gz * e * (n - a * 0.35);
-        side.box(new THREE.Vector3(fx, i * 0.42, fz), new THREE.Vector3(a, i * 0.84, y), yaw);
+        curbs.box(new THREE.Vector3(fx, i * 0.44, fz), new THREE.Vector3(a, i * 0.88, y), yaw);
       }
     }
 
     const sideMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#1E2736'),
+      color: new THREE.Color('#232C3C'),
       map: this.tex.sidewalk,
       roughness: 0.78,
       roughnessMap: this.tex.sidewalkRough,
@@ -248,8 +257,17 @@ export class ShibuyaWorld {
       emissiveIntensity: 1,
       side: THREE.DoubleSide,
     });
-    this.disposables.push(sideMat);
+    const curbMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#B45338'),
+      roughness: 0.65,
+      metalness: 0.08,
+      emissive: new THREE.Color('#3F1910'),
+      emissiveIntensity: 0.25,
+      side: THREE.DoubleSide,
+    });
+    this.disposables.push(sideMat, curbMat);
     this.addBuf(side, sideMat, 'ShibuyaGraniteSidewalks');
+    this.addBuf(curbs, curbMat, 'AsuncionPaintedCurbs');
 
     const flat = (x: number, z: number, w: number, len: number, yaw: number, y = 0.025) => {
       paint.box(new THREE.Vector3(x, y, z), new THREE.Vector3(w, 0.004, len), yaw);
@@ -477,7 +495,7 @@ export class ShibuyaWorld {
       this.disposables.push(rm);
       this.addBuf(rb, rm, `GrindRail_${r.id}`);
 
-      if (isHero || r.kind === 'ramp_rail' || r.kind === 'yamanote_sky_rail') {
+      if (isHero || r.kind === 'ramp_rail') {
         this.tube(
           girders,
           pts.map((p) => v(p.x, Math.max(0.14, p.y - 0.28), p.z)),
@@ -1006,13 +1024,52 @@ export class ShibuyaWorld {
     }
 
     const waterMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#071B36'),
-      emissive: new THREE.Color('#0D2E59'),
+      color: new THREE.Color('#133154'),
+      emissive: new THREE.Color('#3D274D'),
       emissiveIntensity: 0.42,
-      metalness: 0.36,
-      roughness: 0.08,
+      metalness: 0.52,
+      roughness: 0.14,
       side: THREE.DoubleSide,
     });
+    const wUniforms = this.waterUniforms;
+    waterMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = wUniforms.uTime;
+      shader.uniforms.uSunDir = wUniforms.uSunDir;
+      shader.uniforms.uSunCol = wUniforms.uSunCol;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+           varying vec3 vWaterWorldPos;`,
+        )
+        .replace(
+          '#include <worldpos_vertex>',
+          `#include <worldpos_vertex>
+           vWaterWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`,
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+           uniform float uTime;
+           uniform vec3 uSunDir;
+           uniform vec3 uSunCol;
+           varying vec3 vWaterWorldPos;`,
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+           float w1 = sin(vWaterWorldPos.x * 0.18 + uTime * 1.7 + vWaterWorldPos.z * 0.11);
+           float w2 = cos(vWaterWorldPos.z * 0.24 - uTime * 2.1 + vWaterWorldPos.x * 0.08);
+           vec3 wNorm = normalize(vec3((w1 - w2) * 0.075, 1.0, (w1 + w2) * 0.075));
+           vec3 viewDirW = normalize(cameraPosition - vWaterWorldPos);
+           vec3 halfSun = normalize(normalize(uSunDir) + viewDirW);
+           float glint = pow(max(dot(wNorm, halfSun), 0.0), 48.0);
+           float fres = pow(1.0 - max(dot(wNorm, viewDirW), 0.0), 3.0);
+           totalEmissiveRadiance += uSunCol * (glint * 0.85 + fres * 0.16);`,
+        );
+    };
+    this.waterMat = waterMat;
     const quayMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color('#27354C'),
       roughness: 0.72,

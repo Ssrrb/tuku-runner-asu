@@ -1,3 +1,4 @@
+import { AsuncionWeather, GameMode } from './asuncionTheme';
 import { OsmSourceMode } from './asuncionRoute';
 
 export enum AppPhase {
@@ -13,12 +14,15 @@ export enum ParkourMove {
   skyDrop = 'CAÍDA LIBRE',
   sprint = 'CARRERA',
   overcharge = 'SOBRECARGA',
+  terereTurbo = 'TERERÉ TURBO',
   jump = 'SALTO',
   airFlip = 'GIRO AÉREO',
   slide = 'DESLIZE',
   railGrind = 'RIEL NEÓN',
   wallRun = 'MURO',
   roofVault = 'SALTO TECHO',
+  surfColectivo = 'SURF COLECTIVO',
+  lomada = 'SALTO LOMADA',
   neonSlide = 'ARCO NEÓN',
   pinBeacon = 'IMPULSO',
   stumble = 'TROPIEZO',
@@ -91,6 +95,14 @@ export class GameState {
   phase: AppPhase = AppPhase.loading;
   move: ParkourMove = ParkourMove.skyDrop;
 
+  weather: AsuncionWeather = 'atardecer';
+  gameMode: GameMode = 'ruta';
+  chipas = 0;
+  terereCharge = 0;
+  terereTurboTimer = 0;
+  hasShield = false;
+  lap = 1;
+
   loadingProgress = 0.0;
   loadingLabel = 'Cargando Asunción...';
 
@@ -108,11 +120,11 @@ export class GameState {
 
   overchargeRatio = 0.0;
   routeS = 0.0;
-  routeLength = 3000.0;
+  routeLength = 3695.0;
 
-  heroX = -560.0;
-  heroZ = -410.0;
-  heroHeading = 0.34;
+  heroX = -1586.4;
+  heroZ = 37.6;
+  heroHeading = 1.03;
 
   street: StreetSegment | null = null;
 
@@ -168,10 +180,28 @@ export class GameState {
 
   get displayMove(): ParkourMove {
     if (this.phase === AppPhase.skyDrop) return ParkourMove.skyDrop;
+    if (
+      this.terereTurboTimer > 0 &&
+      (this.move === ParkourMove.sprint || this.move === ParkourMove.overcharge)
+    ) {
+      return ParkourMove.terereTurbo;
+    }
     if (this.speedOvercharge && this.move === ParkourMove.sprint) {
       return ParkourMove.overcharge;
     }
     return this.move;
+  }
+
+  setWeather(w: AsuncionWeather): void {
+    if (this.weather === w) return;
+    this.weather = w;
+    this.notifyListeners();
+  }
+
+  setGameMode(m: GameMode): void {
+    if (this.gameMode === m) return;
+    this.gameMode = m;
+    this.notifyListeners();
   }
 
   setLoading(value: number, label: string): void {
@@ -211,6 +241,11 @@ export class GameState {
     this.runTimeSec = 0;
     this.overchargeRatio = 0;
     this.routeS = 0;
+    this.chipas = 0;
+    this.terereCharge = 0;
+    this.terereTurboTimer = 0;
+    this.hasShield = false;
+    this.lap = 1;
     this.photoMode = false;
     this.photoPreset = PhotoPreset.hero;
     this.onboardingVisible = false;

@@ -16,15 +16,17 @@ export const ASUNCION_BBOX = {
 } as const;
 
 export const ASUNCION_LANDMARKS_GEO = {
-  panteon: { lat: -25.28231, lon: -57.63531, name: 'Panteón Nacional de los Héroes' },
+  panteon: { lat: -25.2823511, lon: -57.6351263, name: 'Panteón Nacional de los Héroes' },
   plazaHeroes: { lat: -25.28255, lon: -57.63445, name: 'Plaza de la Democracia' },
+  catedral: { lat: -25.281605, lon: -57.632453, name: 'Catedral Metropolitana' },
   palacio: { lat: -25.27729, lon: -57.63743, name: 'Palacio de López' },
   cabildo: { lat: -25.27895, lon: -57.63435, name: 'Centro Cultural El Cabildo' },
-  costaneraWest: { lat: -25.27565, lon: -57.63490, name: 'Av. Costanera Oeste' },
-  parqueBicentenario: { lat: -25.27520, lon: -57.63110, name: 'Parque Bicentenario' },
-  costaneraEast: { lat: -25.27594, lon: -57.61831, name: 'Av. José Asunción Flores' },
-  plazaUruguaya: { lat: -25.28375, lon: -57.62855, name: 'Plaza Uruguaya' },
-  avPeruEspana: { lat: -25.28623, lon: -57.61667, name: 'Av. Perú y Av. España' },
+  plazaUruguaya: { lat: -25.28487, lon: -57.62993, name: 'Plaza Uruguaya' },
+  avPeruEspana: { lat: -25.284539, lon: -57.624326, name: 'Av. Perú y Av. España' },
+  iglesiaSanJose: { lat: -25.285962, lon: -57.619377, name: 'Iglesia San José' },
+  edificioItaipu: { lat: -25.286809, lon: -57.61637, name: 'Av. España y Gral. Santos' },
+  superseisEspana: { lat: -25.287135, lon: -57.605934, name: 'Superseis Av. España' },
+  itauEspana: { lat: -25.28862, lon: -57.60242, name: 'ITAÚ España · Brasilia' },
   oficinaArai: { lat: -25.2882732, lon: -57.6020603, name: 'Oficina de Arai · Google' },
 } as const;
 

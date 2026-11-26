@@ -1,9 +1,14 @@
 import * as THREE from 'three';
 import { AoKanbanFace } from './aokanban';
 import {
+  buildElCabildo,
+  buildIglesiaSanJose,
+  buildItauEspanaLandmark,
   buildMercado4Landmark,
+  buildOficinaAraiLandmark,
   buildPalacioDeLopez,
   buildPanteonDeLosHeroes,
+  buildPlazaUruguayaPavilion,
 } from './asuncionLandmarks';
 import { GlbLibrary } from './glbLibrary';
 import { ShibuyaLevel } from './levelData';
@@ -16,7 +21,7 @@ function dnum(v: unknown, fb = 0): number {
   return typeof v === 'number' && Number.isFinite(v) ? v : fb;
 }
 
-const SIGN_TEXTS = ['ASUNCIÓN', 'CALLE PALMA', 'COSTANERA', 'PANTEÓN', 'MERCADO 4'];
+const SIGN_TEXTS = ['ASUNCIÓN', 'CALLE PALMA', 'PLAZA URUGUAYA', 'AV. ESPAÑA', 'OFICINA ARAI'];
 const SIGN_PALETTE = ['#FF4F00', '#4285F4', '#EA4335', '#FBBC05', '#34A853', '#38BDF8'];
 
 export interface GlowProp {
@@ -128,6 +133,7 @@ export class GlbWorld {
 
   private signFaces: { signs: any[]; slots: THREE.Matrix4[] } | null = null;
   private tower: THREE.Object3D | null = null;
+  private readonly landmarkUpdaters: Array<(time: number) => void> = [];
 
   private boxCollider(x: number, z: number, yaw: number, hx: number, hz: number, y0: number, y1: number): void {
     const c = Math.abs(Math.cos(yaw));
@@ -410,19 +416,43 @@ export class GlbWorld {
 
   private googleTower(): void {
     const lm = (this.level.meta.asuncionLandmarks ?? {}) as Record<string, any>;
+    if (lm.oficinaArai) {
+      const arai = buildOficinaAraiLandmark(
+        dnum(lm.oficinaArai.x),
+        dnum(lm.oficinaArai.z),
+        dnum(lm.oficinaArai.yaw),
+        dnum(lm.oficinaArai.rooftopY, 22.1),
+      );
+      this.rooftop.copy(arai.rooftop);
+      this.world.googleLetters.push(...arai.letters);
+      this.world.beaconMat = arai.beaconMat;
+      if (arai.araiMat) this.world.araiMat = arai.araiMat;
+      this.colliders.push(...arai.colliders);
+      this.disposables.push(...arai.disposables);
+      this.ref.add(arai.group);
+      this.tower = arai.group;
+    }
+
     if (lm.mercado4) {
       const m4 = buildMercado4Landmark(
         dnum(lm.mercado4.x),
         dnum(lm.mercado4.z),
         dnum(lm.mercado4.yaw),
       );
-      this.rooftop.copy(m4.rooftop);
-      this.world.googleLetters.push(...m4.letters);
-      this.world.beaconMat = m4.beaconMat;
       this.colliders.push(...m4.colliders);
       this.disposables.push(...m4.disposables);
       this.ref.add(m4.group);
-      this.tower = m4.group;
+    }
+
+    if (lm.cabildo) {
+      const cab = buildElCabildo(
+        dnum(lm.cabildo.x),
+        dnum(lm.cabildo.z),
+        dnum(lm.cabildo.yaw, 0.34),
+      );
+      this.colliders.push(...cab.colliders);
+      this.disposables.push(...cab.disposables);
+      this.ref.add(cab.group);
     }
 
     if (lm.panteon) {
@@ -433,6 +463,7 @@ export class GlbWorld {
       );
       this.colliders.push(...pan.colliders);
       this.disposables.push(...pan.disposables);
+      if (pan.update) this.landmarkUpdaters.push(pan.update);
       this.ref.add(pan.group);
     }
 
@@ -444,13 +475,77 @@ export class GlbWorld {
       );
       this.colliders.push(...pal.colliders);
       this.disposables.push(...pal.disposables);
+      if (pal.update) this.landmarkUpdaters.push(pal.update);
       this.ref.add(pal.group);
+    }
+
+    if (lm.plazaUruguaya) {
+      const pu = buildPlazaUruguayaPavilion(
+        dnum(lm.plazaUruguaya.x),
+        dnum(lm.plazaUruguaya.z),
+        dnum(lm.plazaUruguaya.yaw, 0.45),
+      );
+      this.colliders.push(...pu.colliders);
+      this.disposables.push(...pu.disposables);
+      this.ref.add(pu.group);
+    }
+
+    if (lm.iglesiaSanJose) {
+      const isj = buildIglesiaSanJose(
+        dnum(lm.iglesiaSanJose.x),
+        dnum(lm.iglesiaSanJose.z),
+        dnum(lm.iglesiaSanJose.yaw, Math.PI),
+      );
+      this.colliders.push(...isj.colliders);
+      this.disposables.push(...isj.disposables);
+      this.ref.add(isj.group);
+    }
+
+    if (lm.itauEspana) {
+      const itau = buildItauEspanaLandmark(
+        dnum(lm.itauEspana.x),
+        dnum(lm.itauEspana.z),
+        dnum(lm.itauEspana.yaw, Math.PI),
+      );
+      this.colliders.push(...itau.colliders);
+      this.disposables.push(...itau.disposables);
+      this.ref.add(itau.group);
+    }
+  }
+
+  updateLandmarks(time: number): void {
+    for (let i = 0; i < this.landmarkUpdaters.length; i++) {
+      this.landmarkUpdaters[i](time);
     }
   }
 
   async buildAraiLogo(): Promise<void> {
-    // Mercado 4 crown banner is baked directly into buildMercado4Landmark
-    return;
+    try {
+      const logoTex = await WorldTextures.loadAsset('/assets/images/arai_logo_light.png', true);
+      this.disposables.push(logoTex);
+      if (this.tower) {
+        const logoMat = new THREE.MeshStandardMaterial({
+          color: '#FFFFFF',
+          map: logoTex,
+          emissive: '#FFFFFF',
+          emissiveMap: logoTex,
+          emissiveIntensity: 1.4,
+          transparent: true,
+          roughness: 0.2,
+          side: THREE.DoubleSide,
+        });
+        const logoGeo = new THREE.PlaneGeometry(16, 4.4);
+        const lm = new THREE.Mesh(logoGeo, logoMat);
+        lm.name = 'OficinaAraiEmblem';
+        const rY = dnum((this.level.meta.asuncionLandmarks as any)?.oficinaArai?.rooftopY, 22.1);
+        lm.position.set(0, rY + 21.8, -3.5);
+        this.tower.add(lm);
+        this.disposables.push(logoGeo, logoMat);
+        this.world.araiMat = logoMat;
+      }
+    } catch {
+      // Sign board canvas already provides glowing Oficina Arai emblem
+    }
   }
 
   private heroArchitecture(): void {
@@ -468,18 +563,6 @@ export class GlbWorld {
             : undefined,
         ),
       );
-
-    const bays = (slots.yamanoteViaductBays ?? []) as any[];
-    for (const t of bays) {
-      const r = dnum(t.yaw);
-      const sc = t.scale as number[] | undefined;
-      const o = 6.5 * (sc ? dnum(sc[0], 1) : 1);
-      const sl = 12.2 * (sc ? dnum(sc[2], 1) : 1);
-      const cx = Math.abs(Math.cos(r)) * o + Math.abs(Math.sin(r)) * sl;
-      const lz = Math.abs(Math.sin(r)) * o + Math.abs(Math.cos(r)) * sl;
-      const p = t.pos as number[];
-      this.colliders.push([dnum(p[0]) - cx, dnum(p[0]) + cx, 5.5, 8.6, dnum(p[2]) - lz, dnum(p[2]) + lz]);
-    }
 
     const blocks = (slots.shopfrontBlocks ?? []) as any[];
     for (const b of blocks) {
@@ -499,9 +582,6 @@ export class GlbWorld {
         Math.max(12, h) * (sc ? dnum(sc[1], 1) : 1),
       );
     }
-
-    const bay = GlbLibrary.template(this.lib.arch, 'YamanoteViaductBay');
-    if (bay) this.ref.add(GlbLibrary.instance(bay, mats(bays), { name: 'YamanoteViaductBay' }));
 
     for (const kind of ['ShibuyaShopfrontBlockA', 'ShibuyaShopfrontBlockB']) {
       const t = GlbLibrary.template(this.lib.arch, kind);

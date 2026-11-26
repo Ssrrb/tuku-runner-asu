@@ -1,14 +1,27 @@
 import * as THREE from 'three';
 import { OsmSourceMode } from './asuncionRoute';
+import { AsuncionWorldProps } from './asuncionProps';
+import {
+  AsuncionSkyRig,
+  AsuncionWeather,
+  buildAsuncionSkyDome,
+  GameMode,
+  WEATHER_PRESETS,
+} from './asuncionTheme';
+import {
+  AsuncionVehicleRig,
+  buildAsuncionColectivo,
+  buildAsuncionMotocarro,
+  buildAsuncionYellowTaxi,
+} from './asuncionVehicles';
 import { createFxFrame, FxFrame, NeonFx } from './fx';
 import { AppPhase, CalloutAccent, GameState, PhotoPreset } from './gameState';
 import { GlbLibrary } from './glbLibrary';
 import { GroundBounce } from './groundBounce';
 import { HeroSim, SimEvent, SimMove } from './heroSim';
 import { ShibuyaLevel } from './levelData';
-import { buildNeonEnvironment, buildSkyDome } from './neonEnvironment';
+import { buildNeonEnvironment } from './neonEnvironment';
 import { PegmanPoseResult, PegmanPoseSolver, PoseMove, PoseParams } from './pegmanPose';
-import { Polyline3 } from './routeSpline';
 import { SoundFx } from './soundFx';
 import { TukuBall } from './tukuBall';
 import { ShibuyaWorld } from './worldBuilder';
@@ -20,14 +33,6 @@ function lerp(a: number, b: number, t: number): number {
 
 function clamp(v: number, a: number, b: number): number {
   return v < a ? a : v > b ? b : v;
-}
-
-interface Train {
-  path: Polyline3;
-  cars: THREE.Object3D[];
-  distance: number;
-  dir: number;
-  vel: number;
 }
 
 const PHOTO_LIMITS: Record<PhotoPreset, [number, number, number, number]> = {
@@ -49,6 +54,7 @@ export class ShibuyaSceneController {
   private readonly poseSolver = new PegmanPoseSolver();
   private readonly poseParams = new PoseParams();
   private readonly taxiNodes: THREE.Object3D[] = [];
+  private readonly taxiRigs: Array<{ wheels: THREE.Mesh[]; wheelRadius: number; isBus: boolean }> = [];
   private readonly driftNodes: THREE.Object3D[] = [];
   private readonly parked: Array<{
     node: THREE.Object3D;
@@ -59,7 +65,13 @@ export class ShibuyaSceneController {
   }> = [];
   private readonly carShadows: THREE.Mesh[] = [];
   private readonly underglows: THREE.Mesh[] = [];
-  private skyDome: THREE.Mesh | null = null;
+  private skyRig: AsuncionSkyRig | null = null;
+  private hemiLight: THREE.HemisphereLight | null = null;
+  private keyLight: THREE.DirectionalLight | null = null;
+  private rimLight: THREE.DirectionalLight | null = null;
+  private props: AsuncionWorldProps | null = null;
+  private lightningFlash = 0;
+  private nextLightningAt = 6.5;
   private readonly beacon = new THREE.PointLight('#4285F4', 0.4, 68, 1.5);
   private readonly letterFlash = new Float32Array(6);
   private hazardZap = 0;
@@ -78,7 +90,6 @@ export class ShibuyaSceneController {
     return this._time;
   }
 
-  private readonly trains: Train[] = [];
   readonly camPos = new THREE.Vector3(68, 435, 68);
   readonly camTarget = new THREE.Vector3(68, 0, 68);
   camUp = new THREE.Vector3(0, 0, -1);
@@ -157,7 +168,7 @@ export class ShibuyaSceneController {
       this.state.setLoading(0.32 + 0.06 * loaded, label);
     });
 
-    this.state.setLoading(0.66, 'Preparando Centro Histórico y Costanera...');
+    this.state.setLoading(0.66, 'Preparando Centro Histórico y Av. España...');
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
     const tex = WorldTextures.create(this.level, maxAniso, isSoftwareGl);
     this.texDispose = tex;
@@ -170,11 +181,15 @@ export class ShibuyaSceneController {
     this.world.glbWorld.buildSignFaces();
     await this.world.glbWorld.buildAraiLogo();
     this.world.glbWorld.media?.update(0, 1.8, true);
+
+    this.props = new AsuncionWorldProps(this.level, (x, z, pad) => this.world.insideBuilding(x, z, pad));
+    this.props.build();
+    this.world.root.add(this.props.root);
     this.scene.add(this.world.root);
 
-    this.state.setLoading(0.8, 'Preparando a Tuku...');
-    this.skyDome = buildSkyDome(2600);
-    this.scene.add(this.skyDome);
+    this.state.setLoading(0.8, 'Preparando a Tuku y cielo guaraní...');
+    this.skyRig = buildAsuncionSkyDome(2600);
+    this.scene.add(this.skyRig.mesh);
 
     const albedo = await TukuBall.loadAlbedo();
     this.heroAlbedo = albedo;
@@ -187,8 +202,8 @@ export class ShibuyaSceneController {
 
     this.state.setLoading(0.86, 'Desplegando tránsito de Asunción...');
     this.buildTraffic();
-    this.buildTrains();
     this.fx = new NeonFx(this.world.root);
+    this.applyWeather(this.state.weather);
 
     const ov = this.getOverviewView();
     this.camPos.set(ov.cx, ov.y, ov.cz);
@@ -223,6 +238,8 @@ export class ShibuyaSceneController {
 
       // Tear down previous world meshes/textures cleanly before swapping
       this.scene.remove(this.world.root);
+      this.props?.dispose();
+      this.props = null;
       this.world.dispose();
       this.texDispose?.dispose();
       this.fx?.dispose();
@@ -230,11 +247,11 @@ export class ShibuyaSceneController {
       for (const d of this.extraDisposables) d.dispose();
       this.extraDisposables.length = 0;
       this.taxiNodes.length = 0;
+      this.taxiRigs.length = 0;
       this.driftNodes.length = 0;
       this.parked.length = 0;
       this.carShadows.length = 0;
       this.underglows.length = 0;
-      this.trains.length = 0;
       this.bounce = null;
 
       this.level = nextLevel;
@@ -251,6 +268,10 @@ export class ShibuyaSceneController {
       this.world.glbWorld.buildSignFaces();
       await this.world.glbWorld.buildAraiLogo();
       this.world.glbWorld.media?.update(0, 1.8, true);
+
+      this.props = new AsuncionWorldProps(this.level, (x, z, pad) => this.world.insideBuilding(x, z, pad));
+      this.props.build();
+      this.world.root.add(this.props.root);
       this.scene.add(this.world.root);
 
       const albedo = this.heroAlbedo ?? (await TukuBall.loadAlbedo());
@@ -262,8 +283,8 @@ export class ShibuyaSceneController {
       this.world.root.add(this.beacon);
 
       this.buildTraffic();
-      this.buildTrains();
       this.fx = new NeonFx(this.world.root);
+      this.applyWeather(this.state.weather);
 
       this.state.routeLength = this.sim.spline.length;
       this.state.setOsmStatus(
@@ -283,20 +304,21 @@ export class ShibuyaSceneController {
   }
 
   private configureLighting(renderer: THREE.WebGLRenderer): void {
-    this.scene.background = new THREE.Color('#091328');
-    this.scene.fog = new THREE.FogExp2('#182B4F', 2.0e-4);
+    const preset = WEATHER_PRESETS[this.state.weather];
+    this.scene.background = new THREE.Color(preset.skyZenith);
+    this.scene.fog = new THREE.FogExp2(preset.fogColor, preset.fogDensity);
 
-    const hemi = new THREE.HemisphereLight('#7AA4E6', '#384B6B', 0.42);
-    this.scene.add(hemi);
+    this.hemiLight = new THREE.HemisphereLight(preset.hemiSky, preset.hemiGround, preset.hemiIntensity);
+    this.scene.add(this.hemiLight);
 
-    const moon = new THREE.DirectionalLight('#DBEAFF', 0.56 + 0.68);
-    moon.position.set(0.7427 * 200, 0.48 * 200, -0.4737 * 200);
-    this.scene.add(moon);
+    this.keyLight = new THREE.DirectionalLight(preset.keyColor, preset.keyIntensity);
+    this.keyLight.position.set(...preset.keyPos);
+    this.scene.add(this.keyLight);
 
-    const rim = new THREE.DirectionalLight('#FFB778', 0.24);
-    rim.name = 'CityRimLight';
-    rim.position.set(-55, 28, 78);
-    this.scene.add(rim);
+    this.rimLight = new THREE.DirectionalLight(preset.rimColor, preset.rimIntensity);
+    this.rimLight.name = 'CityRimLight';
+    this.rimLight.position.set(-55, 28, 78);
+    this.scene.add(this.rimLight);
 
     try {
       const env = buildNeonEnvironment(renderer);
@@ -307,17 +329,108 @@ export class ShibuyaSceneController {
     }
   }
 
-  private car(type: string): THREE.Object3D {
+  applyWeather(weather: AsuncionWeather): void {
+    const p = WEATHER_PRESETS[weather];
+    if (this.scene.background instanceof THREE.Color) {
+      this.scene.background.set(p.skyZenith);
+    } else {
+      this.scene.background = new THREE.Color(p.skyZenith);
+    }
+    if (this.scene.fog instanceof THREE.FogExp2) {
+      this.scene.fog.color.set(p.fogColor);
+      this.scene.fog.density = p.fogDensity;
+    }
+    if (this.hemiLight) {
+      this.hemiLight.color.set(p.hemiSky);
+      this.hemiLight.groundColor.set(p.hemiGround);
+      this.hemiLight.intensity = p.hemiIntensity;
+    }
+    if (this.keyLight) {
+      this.keyLight.color.set(p.keyColor);
+      this.keyLight.intensity = p.keyIntensity;
+      this.keyLight.position.set(...p.keyPos);
+    }
+    if (this.rimLight) {
+      this.rimLight.color.set(p.rimColor);
+      this.rimLight.intensity = p.rimIntensity;
+    }
+    if (this.world) {
+      if (this.world.asphaltMat) {
+        this.world.asphaltMat.color.set(p.asphaltColor);
+        this.world.asphaltMat.envMapIntensity = p.asphaltEnvIntensity;
+      }
+      if (this.world.waterMat) {
+        this.world.waterMat.color.set(p.waterColor);
+        this.world.waterMat.emissive.set(p.waterEmissive);
+        this.world.waterMat.emissiveIntensity = p.waterEmissiveIntensity;
+      }
+      this.world.waterUniforms.uSunDir.value.set(...p.sunDir).normalize();
+      this.world.waterUniforms.uSunCol.value.set(p.sunColor);
+    }
+    this.skyRig?.update(this._time, weather, this.lightningFlash);
+  }
+
+  setWeather(weather: AsuncionWeather): void {
+    this.state.setWeather(weather);
+    this.applyWeather(weather);
+  }
+
+  cycleWeather(): void {
+    const order: AsuncionWeather[] = ['atardecer', 'noche', 'tormenta'];
+    const next = order[(order.indexOf(this.state.weather) + 1) % order.length];
+    this.setWeather(next);
+  }
+
+  setGameMode(mode: GameMode): void {
+    this.state.setGameMode(mode);
+  }
+
+  activateTerereTurbo(): void {
+    if (this.state.phase === AppPhase.playing && !this.state.photoMode) {
+      this.sim.activateTerereTurbo();
+    }
+  }
+
+  private createVehicleRig(type: string): {
+    node: THREE.Object3D;
+    wheels: THREE.Mesh[];
+    wheelRadius: number;
+    isBus: boolean;
+  } {
+    let custom: AsuncionVehicleRig | null = null;
+    if (type.startsWith('Colectivo')) {
+      custom = buildAsuncionColectivo(type);
+    } else if (type === 'TaxiAmarilloAsu') {
+      custom = buildAsuncionYellowTaxi();
+    } else if (type === 'MotocarroDelivery') {
+      custom = buildAsuncionMotocarro();
+    }
+    if (custom) {
+      this.extraDisposables.push(...custom.disposables);
+      this.world.root.add(custom.node);
+      return {
+        node: custom.node,
+        wheels: custom.wheels,
+        wheelRadius: custom.wheelRadius,
+        isBus: custom.isBus,
+      };
+    }
     const t =
       GlbLibrary.template(this.glb.fleet, type) ??
       GlbLibrary.template(this.glb.fleet, 'CrownComfortTaxi')!;
     this.world.root.add(t);
-    return t;
+    return { node: t, wheels: [], wheelRadius: 0.34, isBus: false };
   }
 
   private buildTraffic(): void {
-    for (const t of this.sim.taxis) this.taxiNodes.push(this.car(t.type));
-    for (const c of this.sim.drift) this.driftNodes.push(this.car(c.type));
+    for (const t of this.sim.taxis) {
+      const rig = this.createVehicleRig(t.type);
+      this.taxiNodes.push(rig.node);
+      this.taxiRigs.push({ wheels: rig.wheels, wheelRadius: rig.wheelRadius, isBus: rig.isBus });
+    }
+    for (const c of this.sim.drift) {
+      this.driftNodes.push(this.createVehicleRig(c.type).node);
+    }
     this.buildParkedCarMeet();
 
     const shadowGeo = new THREE.PlaneGeometry(2.65, 5.45);
@@ -339,6 +452,9 @@ export class ShibuyaSceneController {
     for (let i = 0; i < n; i++) {
       const sh = new THREE.Mesh(shadowGeo, shadowMat);
       sh.name = `CarContactShadow_${i}`;
+      if (i < this.taxiRigs.length && this.taxiRigs[i].isBus) {
+        sh.scale.set(1.18, 1, 1.85);
+      }
       this.world.root.add(sh);
       this.carShadows.push(sh);
     }
@@ -370,13 +486,14 @@ export class ShibuyaSceneController {
   private buildParkedCarMeet(): void {
     const kinds: [string, string | null][] = [
       ['DriftWidebodyOrange', '#FF4F00'],
+      ['TaxiAmarilloAsu', null],
       ['GtrMidnightBlue', '#38BDF8'],
+      ['MotocarroDelivery', null],
       ['PandaHatch86', '#34A853'],
       ['TunerPearlSilver', '#4285F4'],
-      ['CrownComfortTaxi', null],
     ];
     const e = this.level.waypoints;
-    for (let n = 6; n < e.length - 8 && this.parked.length < 10; n += 7) {
+    for (let n = 6; n < e.length - 8 && this.parked.length < 12; n += 7) {
       const r = e[n];
       if (r.s < 75 || r.y > 0.25 || this.world.inScramblePlaza(r.x, r.z)) continue;
       const i = e[Math.min(e.length - 1, n + 1)];
@@ -393,7 +510,7 @@ export class ShibuyaSceneController {
       const h = r.z + d * f * 8.4;
       if (this.world.inScramblePlaza(m, h) || this.world.insideBuilding(m, h, 2.4)) continue;
       const k = kinds[this.parked.length % kinds.length];
-      const node = this.car(k[0]);
+      const node = this.createVehicleRig(k[0]).node;
       const yaw = Math.atan2(c, l) + f * 0.22;
       node.position.set(m, 0.18, h);
       node.rotation.y = yaw;
@@ -426,96 +543,6 @@ export class ShibuyaSceneController {
     for (const t of this.sim.taxis) place(t.x, t.y, t.z, t.yaw, t.active, null);
     for (const c of this.sim.drift) place(c.x, 0, c.z, c.yaw, true, c.underglow);
     for (const p of this.parked) place(p.x, 0.18, p.z, p.yaw, true, p.underglow);
-  }
-
-  private buildTrains(): void {
-    const tracks = this.level.meta.yamanoteTracks as Record<string, any> | undefined;
-    if (!tracks?.outer || !tracks?.inner) return;
-    for (let e = 0; e < 2; e++) {
-      const raw = tracks[e === 0 ? 'outer' : 'inner'] as number[][];
-      const pts: THREE.Vector3[] = raw.map((p) => new THREE.Vector3(Number(p[0]), Number(p[1]), Number(p[2])));
-      const cars: THREE.Object3D[] = [];
-      for (let c = 0; c < 4; c++) {
-        const t = GlbLibrary.template(this.glb.props, 'YamanoteTrain');
-        if (!t) return;
-        GlbLibrary.forEachMaterial(t, (name, _mesh, mat, setMat) => {
-          let hex: string | null = null;
-          let k = 0;
-          if (name === 'Yamanote_Lights') {
-            hex = '#FFFBEB';
-            k = 3.6;
-          } else if (name === 'Yamanote_Windows') {
-            hex = '#D4E9FF';
-            k = 1.45;
-          } else if (name === 'Yamanote_Stripe') {
-            hex = '#34A853';
-            k = 0.45;
-          }
-          if (hex != null) {
-            const cm = GlbLibrary.clonePbr(mat);
-            cm.emissive.set(hex);
-            cm.emissiveIntensity = k;
-            setMat(cm);
-            this.extraDisposables.push(cm);
-          }
-        });
-        this.world.root.add(t);
-        cars.push(t);
-      }
-      const dir = e === 0 ? 1 : -1;
-      this.trains.push({
-        path: new Polyline3(pts),
-        cars,
-        distance: e === 0 ? 360 : 625,
-        dir,
-        vel: 8.2 * dir,
-      });
-    }
-  }
-
-  private syncTrains(dt: number): void {
-    if (this.trains.length === 0) return;
-    const minD = 345.0;
-    const maxD = 640.0;
-    const base = 8.2;
-    const spacing = 15.4;
-    const deckY = Number((this.level.meta.yamanoteTracks as any)?.deckY ?? 7.5);
-
-    for (const n of this.trains) {
-      const total = n.path.length;
-      const a = Math.min(maxD, total - 10);
-      if (dt > 1e-6) {
-        const rem = n.dir > 0 ? a - n.distance : n.distance - minD;
-        if (rem <= 0.35 && Math.abs(n.vel) <= 0.85) n.dir = -n.dir;
-        const r2 = n.dir > 0 ? a - n.distance : n.distance - minD;
-        let target = base;
-        if (r2 < 24) target = base * Math.sqrt(clamp(r2 / 24, 0, 1));
-        const o = n.dir * target;
-        const s = 4.2 * dt;
-        n.vel = clamp(n.vel + clamp(o - n.vel, -s, s), -base, base);
-        const c = n.distance + n.vel * dt;
-        if (c >= a) {
-          n.distance = a;
-          n.vel = 0;
-          n.dir = -1;
-        } else if (c <= minD) {
-          n.distance = minD;
-          n.vel = 0;
-          n.dir = 1;
-        } else {
-          n.distance = c;
-        }
-      }
-
-      const tan = new THREE.Vector3();
-      const pos = new THREE.Vector3();
-      for (let e = 0; e < n.cars.length; e++) {
-        const d = clamp(n.distance - e * spacing, 0, total);
-        n.path.at(d / total, tan, pos);
-        n.cars[e].position.set(pos.x, deckY, pos.z);
-        n.cars[e].rotation.y = Math.atan2(tan.x, tan.z);
-      }
-    }
   }
 
   // ----------------------------------------------------------- run flow
@@ -604,10 +631,26 @@ export class ShibuyaSceneController {
     }
     this.syncAudio();
     this.syncProps(dt);
-    this.syncTrains(dt);
     this.syncHero(dt);
     this.computeCamera(dt);
-    if (this.skyDome) this.skyDome.position.copy(this.camPos);
+
+    // Storm lightning flashes in Tormenta weather
+    if (this.state.weather === 'tormenta') {
+      this.lightningFlash = Math.max(0, this.lightningFlash - dt * 3.8);
+      if (this._time >= this.nextLightningAt && !this.state.photoMode) {
+        this.lightningFlash = 1.0;
+        this.nextLightningAt = this._time + 6.5 + ((Math.sin(this._time * 17.3) * 0.5 + 0.5) * 9.0);
+        if (this.state.phase === AppPhase.playing) this.soundFx.playSynth('thunder');
+      }
+    } else {
+      this.lightningFlash = 0;
+    }
+
+    if (this.skyRig) {
+      this.skyRig.mesh.position.copy(this.camPos);
+      this.skyRig.update(this._time, this.state.weather, this.lightningFlash);
+    }
+
     this.syncBounce();
     this.syncFx(this.state.photoMode ? 0 : dt);
     this.state.tick(this.state.photoMode ? 0 : dt);
@@ -723,6 +766,11 @@ export class ShibuyaSceneController {
       n.visible = t.active;
       n.position.set(t.x, t.y, t.z);
       n.rotation.y = t.yaw;
+      const rig = this.taxiRigs[i];
+      if (rig && t.active && rig.wheels.length > 0 && !this.state.photoMode) {
+        const spin = (t.speed * dt) / Math.max(0.2, rig.wheelRadius);
+        for (const w of rig.wheels) w.rotation.x += spin;
+      }
     }
     for (let i = 0; i < this.sim.drift.length; i++) {
       const c = this.sim.drift[i];
@@ -730,12 +778,17 @@ export class ShibuyaSceneController {
       n.position.set(c.x, 0, c.z);
       n.rotation.y = c.yaw;
     }
+    this.props?.update(this._time, this.sim.collected);
+    this.world.glbWorld.updateLandmarks(this._time);
+    this.world.waterUniforms.uTime.value = this._time;
     this.syncCarDecals();
   }
 
   private syncHero(dt: number): void {
     const visible = this.state.phase !== AppPhase.mapsTitle && this.state.phase !== AppPhase.loading;
     this.hero.root.visible = visible;
+    this.hero.setShieldActive(this.state.hasShield);
+    this.hero.setTurboActive(this.state.terereTurboTimer > 0);
     this.hero.placeRoot(this.sim.x, this.sim.y, this.sim.z, this.sim.yaw);
 
     const p = this.poseParams;
@@ -917,6 +970,33 @@ export class ShibuyaSceneController {
           this.fx.sparkBurst(crown, 24, 1.45, 2.4, gy);
           break;
         }
+        case 'chipa':
+          this.fx.chipaBurst(p, 0);
+          break;
+        case 'terere':
+          this.fx.chipaBurst(p, 2);
+          this.bounce?.pushHex(p.x, p.z, '#10B981');
+          break;
+        case 'escudo':
+          this.fx.shieldBurst(p);
+          this.bounce?.pushHex(p.x, p.z, '#38BDF8');
+          break;
+        case 'shieldBreak':
+          this.fx.shieldBurst(p);
+          break;
+        case 'lomada':
+          this.fx.roofVault(p);
+          break;
+        case 'waterSplash':
+          this.fx.waterSplash(p);
+          break;
+        case 'terereTurbo':
+          this.fx.chipaBurst(p, 2);
+          this.fx.spawnArc(hero, p, 0.26);
+          break;
+        case 'lapComplete':
+          this.fx.finaleFireworks(hero);
+          break;
       }
     }
     this.sim.events.length = 0;
@@ -1024,6 +1104,30 @@ export class ShibuyaSceneController {
       case 'routeComplete':
         a.play('finale');
         break;
+      case 'chipa':
+        a.playSynth('chipa');
+        break;
+      case 'terere':
+        a.playSynth('terere');
+        break;
+      case 'escudo':
+        a.playSynth('shield_up');
+        break;
+      case 'shieldBreak':
+        a.playSynth('shield_break');
+        break;
+      case 'lomada':
+        a.playSynth('lomada');
+        break;
+      case 'waterSplash':
+        a.playSynth('splash');
+        break;
+      case 'terereTurbo':
+        a.playSynth('turbo');
+        break;
+      case 'lapComplete':
+        a.play('finale');
+        break;
     }
   }
 
@@ -1050,6 +1154,7 @@ export class ShibuyaSceneController {
   private syncFx(dt: number): void {
     const f = this.fxf;
     const playing = this.state.phase === AppPhase.playing;
+    const wp = WEATHER_PRESETS[this.state.weather];
     f.time = this._time;
     f.mapsMorph = this.mapsMorph;
     f.heroX = this.sim.x;
@@ -1065,6 +1170,8 @@ export class ShibuyaSceneController {
     f.wallRun = this.sim.move === SimMove.wallRun;
     f.heroVisible = this.hero.root.visible;
     f.rainVisible = this.state.phase !== AppPhase.mapsTitle && this.state.phase !== AppPhase.loading;
+    f.petalMode = wp.petalMode;
+    f.rainIntensity = wp.rainIntensity;
     f.camX = this.camPos.x;
     f.camY = this.camPos.y;
     f.camZ = this.camPos.z;
@@ -1305,10 +1412,10 @@ export class ShibuyaSceneController {
   private presetCamera(p: PhotoPreset): { pos: [number, number, number]; tgt: [number, number, number]; fov: number } {
     switch (p) {
       case PhotoPreset.scramble: {
-        const pal = (this.level.meta.asuncionLandmarks as Record<string, any>)?.palacio;
-        const px = Number(pal?.x ?? -790);
-        const pz = Number(pal?.z ?? -960);
-        return { pos: [px - 44, 24, pz + 38], tgt: [px, 11, pz], fov: 54 };
+        const pan = (this.level.meta.asuncionLandmarks as Record<string, any>)?.panteon;
+        const px = Number(pan?.x ?? -1603);
+        const pz = Number(pan?.z ?? -16);
+        return { pos: [px + 34, 22, pz + 44], tgt: [px, 10, pz], fov: 54 };
       }
       case PhotoPreset.skyline: {
         const gt = this.level.meta.googleTower as Record<string, any>;
@@ -1503,12 +1610,13 @@ export class ShibuyaSceneController {
   dispose(): void {
     this.envDispose?.();
     this.texDispose?.dispose();
+    this.props?.dispose();
     this.world?.dispose();
     this.hero?.dispose();
     this.fx?.dispose();
-    if (this.skyDome) {
-      this.skyDome.geometry.dispose();
-      (this.skyDome.material as THREE.Material).dispose();
+    if (this.skyRig) {
+      this.skyRig.mesh.geometry.dispose();
+      this.skyRig.material.dispose();
     }
     for (const d of this.extraDisposables) d.dispose();
   }

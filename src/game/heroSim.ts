@@ -126,14 +126,20 @@ export const kVehicleDims: Record<string, readonly [number, number, number]> = {
   GtrMidnightBlue: [2.075, 1.358, 4.739],
   PandaHatch86: [1.96, 1.314, 4.471],
   TunerPearlSilver: [2.055, 1.27, 4.676],
+  Colectivo12: [2.42, 3.12, 9.4],
+  Colectivo27: [2.42, 3.12, 9.4],
+  Colectivo30: [2.42, 3.12, 9.4],
+  TaxiAmarilloAsu: [1.88, 1.68, 4.7],
+  MotocarroDelivery: [1.36, 1.54, 2.95],
 };
 
 export const kFleetTypes = [
-  'CrownComfortTaxi',
-  'DriftWidebodyOrange',
-  'GtrMidnightBlue',
-  'PandaHatch86',
-  'TunerPearlSilver',
+  'TaxiAmarilloAsu',
+  'Colectivo12',
+  'TaxiAmarilloAsu',
+  'Colectivo27',
+  'MotocarroDelivery',
+  'Colectivo30',
 ] as const;
 
 export class Vehicle {
@@ -162,10 +168,14 @@ export class Vehicle {
   constructor(type: string, laneIndex: number) {
     this.type = type;
     this.laneIndex = laneIndex;
-    const d = kVehicleDims[type] ?? kVehicleDims.CrownComfortTaxi;
+    const d = kVehicleDims[type] ?? kVehicleDims.TaxiAmarilloAsu;
     this.width = d[0];
     this.height = d[1];
     this.length = d[2];
+  }
+
+  get isBus(): boolean {
+    return this.type.startsWith('Colectivo');
   }
 }
 
@@ -231,6 +241,9 @@ export class HeroSim {
   readonly barriers: any[];
   readonly portals: any[];
   readonly gates: any[];
+  readonly lomadas: any[];
+  readonly baches: any[];
+  readonly collectibles: any[];
   readonly segments: StreetSegment[];
   readonly taxis: Vehicle[] = [];
   readonly drift: DriftCar[] = [];
@@ -302,6 +315,12 @@ export class HeroSim {
   portalDone: boolean[] = [];
   barrierDone: boolean[] = [];
   transferDone: boolean[] = [];
+  collected: boolean[] = [];
+  lomadaCd: number[] = [];
+  bacheCd: number[] = [];
+  surfVehicle: Vehicle | null = null;
+  private surfExitCd = 0;
+  private surfScoreAccum = 0;
   nearMisses = 0;
   stumbles = 0;
 
@@ -341,6 +360,9 @@ export class HeroSim {
     this.barriers = [...(r.streetBarriers as any[])];
     this.portals = [...(r.slidePortals as any[])];
     this.gates = [...(r.pinGates as any[])];
+    this.lomadas = [...((r.lomadas as any[]) ?? [])];
+    this.baches = [...((r.baches as any[]) ?? [])];
+    this.collectibles = [...((r.collectibles as any[]) ?? [])];
     this.segments = (r.streetSegments as any[]).map((seg) => ({
       sStart: Number(seg.sStart),
       sEnd: Number(seg.sEnd),
@@ -432,6 +454,12 @@ export class HeroSim {
     this.portalDone = new Array<boolean>(this.portals.length).fill(false);
     this.barrierDone = new Array<boolean>(this.barriers.length).fill(false);
     this.transferDone = new Array<boolean>(this.transfers.length).fill(false);
+    this.collected = new Array<boolean>(this.collectibles.length).fill(false);
+    this.lomadaCd = new Array<number>(this.lomadas.length).fill(0);
+    this.bacheCd = new Array<number>(this.baches.length).fill(0);
+    this.surfVehicle = null;
+    this.surfExitCd = 0;
+    this.surfScoreAccum = 0;
     this.nearMisses = 0;
     this.stumbles = 0;
     this.ledger.length = 0;
@@ -514,7 +542,7 @@ export class HeroSim {
       const lane = Math.max(-1, Math.min(1, rawLane));
       let si = spans.findIndex((e) => os >= e[0] - 25 && os <= e[1] + 25);
       if (si < 0) si = os < 500 ? 0 : Math.max(0, spans.length - 1);
-      const v = new Vehicle(String(o.vehicleType ?? kFleetTypes[this.taxis.length % 5]), lane);
+      const v = new Vehicle(String(o.vehicleType ?? kFleetTypes[this.taxis.length % kFleetTypes.length]), lane);
       this.taxis.push(v);
       bucket(si, lane).push(v);
     }
@@ -530,7 +558,7 @@ export class HeroSim {
       if (spans.length === 0) break;
       const b = bucket(Math.min(c[0], spans.length - 1), c[1]);
       while (b.length < c[2] && this.taxis.length < 32) {
-        const v = new Vehicle(kFleetTypes[this.taxis.length % 5], c[1]);
+        const v = new Vehicle(kFleetTypes[this.taxis.length % kFleetTypes.length], c[1]);
         this.taxis.push(v);
         b.push(v);
       }
@@ -641,10 +669,37 @@ export class HeroSim {
     }
   }
 
+  activateTerereTurbo(): boolean {
+    if (this.state.phase !== AppPhase.playing || this.state.terereCharge < 0.5) return false;
+    this.state.terereCharge = Math.max(0, this.state.terereCharge - 0.5);
+    this.state.terereTurboTimer = 4.5;
+    this.speed = Math.max(this.speed, 52);
+    this.boostBonus = Math.max(this.boostBonus, 6.5);
+    this.voltage = 15;
+    this.trauma = Math.max(this.trauma, 0.28);
+    this.emit('terereTurbo', { py: this.y + 0.6 });
+    this.state.showCallout('¡TERERÉ TURBO!', {
+      bonus: 'VELOCIDAD MÁXIMA',
+      accent: CalloutAccent.neonSlide,
+    });
+    this.state.notifyListeners();
+    return true;
+  }
+
   step(dtRaw: number): void {
     const dt = clamp(dtRaw, 0.001, 0.05);
     this.elapsed += dt;
     this.trauma = Math.max(0, this.trauma - dt * 1.9);
+    if (this.surfExitCd > 0) this.surfExitCd = Math.max(0, this.surfExitCd - dt);
+    if (this.state.terereTurboTimer > 0) {
+      this.state.terereTurboTimer = Math.max(0, this.state.terereTurboTimer - dt);
+    }
+    for (let i = 0; i < this.lomadaCd.length; i++) {
+      if (this.lomadaCd[i] > 0) this.lomadaCd[i] = Math.max(0, this.lomadaCd[i] - dt);
+    }
+    for (let i = 0; i < this.bacheCd.length; i++) {
+      if (this.bacheCd[i] > 0) this.bacheCd[i] = Math.max(0, this.bacheCd[i] - dt);
+    }
     if (this.boostBonus > 0) {
       this.boostBonus = Math.max(0, this.boostBonus * Math.exp(-dt / (1.65 * 0.36)) - 0.65 * dt);
     }
@@ -670,6 +725,8 @@ export class HeroSim {
     const pGrounded = this.grounded;
     this.stepParkour(dt);
     this.resolveCollisions(pY, pGrounded);
+    this.checkLomadasAndBaches();
+    this.checkCollectibles();
     this.checkRings();
     this.checkNearMiss();
     this.checkGates();
@@ -757,6 +814,9 @@ export class HeroSim {
     const o = clamp(this.voltage / 15, 0, 1);
     const cm = clamp((this.state.combo - 1) / 11, 0, 1);
     let c = 28.0 + o * 7.5 + cm * 5.5;
+    if (this.state.terereTurboTimer > 0) {
+      c = Math.max(c + 12.0, 52.0);
+    }
     if (this.activeRail >= 0) {
       const r = this.rails[this.activeRail];
       const n = r.u(this.s);
@@ -775,7 +835,8 @@ export class HeroSim {
     } else if (this.move === SimMove.slide) {
       c = Math.max(30, c + 1.2);
     }
-    const l = clamp(c + this.boostBonus, 18.0, 58.0);
+    const maxCap = this.state.terereTurboTimer > 0 ? 60.0 : 58.0;
+    const l = clamp(c + this.boostBonus, 18.0, maxCap);
     const k = this.stumbleTimer > 0 ? 2.6 : l > this.speed ? 4.4 : 3.4;
     this.speed += (l - this.speed) * Math.min(1, dt * k);
     this.s = Math.min(this.spline.length, this.s + this.speed * dt);
@@ -1023,6 +1084,55 @@ export class HeroSim {
       }
     }
 
+    if (this.surfVehicle) {
+      const bus = this.surfVehicle;
+      const onBus =
+        bus.active &&
+        Math.abs(this.s - bus.s) <= bus.length * 0.5 + 0.8 &&
+        Math.abs(this.lateral - bus.lateral) <= bus.width * 0.5 + 0.65;
+      if (jump) {
+        this.surfVehicle = null;
+        this.surfExitCd = 0.45;
+        this.vy = 12.2;
+        this.grounded = false;
+        this.jumpCount = 1;
+        this.canRoofVault = true;
+        this.move = SimMove.vault;
+        this.flipStyle = 'front';
+        this.flipPhase = 0;
+        const pts = this.award('roof_vault', 'SALTO DE COLECTIVO', 1200);
+        this.popup('SALTO DE COLECTIVO', pts, CalloutAccent.vault);
+        this.emit('roofVault', { py: this.y + 0.25 });
+      } else if (!onBus) {
+        this.surfVehicle = null;
+        this.surfExitCd = 0.25;
+        this.grounded = false;
+        this.vy = 2.0;
+        this.jumpCount = 1;
+      } else {
+        this.groundY = bus.y + bus.height + 0.08;
+        this.y = this.groundY;
+        this.vy = 0;
+        this.grounded = true;
+        this.jumpCount = 0;
+        this.slideTimer = 0;
+        this.fastFall = false;
+        this.voltage = Math.min(15, this.voltage + 2.2 * dt);
+        this.surfScoreAccum += 350 * dt;
+        if (this.surfScoreAccum >= 50) {
+          const pts = Math.floor(this.surfScoreAccum);
+          this.surfScoreAccum -= pts;
+          this.state.score += pts;
+        }
+        this.x = d.x + d.rx * this.lateral;
+        this.z = d.z + d.rz * this.lateral;
+        this.yaw = d.yaw;
+        this.move = SimMove.sprint;
+        this.checkComplete();
+        return;
+      }
+    }
+
     if (jump && this.activeWall < 0 && this.jumpCount < 2) {
       const dbl = this.jumpCount === 1;
       this.vy = dbl ? kDoubleJumpV : kJumpV;
@@ -1189,11 +1299,23 @@ export class HeroSim {
     this.emit('railGrind', { index: ri, value: 1 });
     if (!this.railsDone.has(r.id)) {
       this.railsDone.add(r.id);
-      this.popup(r.isHero ? 'RAMPA MERCADO 4 2x' : 'RIEL NEÓN 2x');
+      this.popup(r.isHero ? 'RAMPA OFICINA ARAI 2x' : 'RIEL NEÓN 2x');
     }
   }
 
   private stumble(keepAirborne = false): void {
+    if (this.state.hasShield) {
+      this.state.hasShield = false;
+      this.invulnTimer = 1.5;
+      this.stumbleTimer = 0;
+      this.trauma = Math.max(this.trauma, 0.25);
+      this.emit('shieldBreak', { py: this.y + 0.6 });
+      this.state.showCallout('¡ESCUDO PROTECTOR!', {
+        bonus: 'SALVADO',
+        accent: CalloutAccent.neonSlide,
+      });
+      return;
+    }
     this.stumbles++;
     this.emit('stumble', { py: this.y + 0.5 });
     const a = this.speed;
@@ -1295,10 +1417,26 @@ export class HeroSim {
     }
 
     for (const t of this.taxis) {
-      if (!t.active || Math.abs(t.s - this.s) > t.length * 0.5 + 0.6) continue;
+      if (!t.active || this.surfVehicle === t || Math.abs(t.s - this.s) > t.length * 0.5 + 0.6) continue;
       if (Math.abs(t.lateral - this.lateral) > t.width * 0.5 + 0.42) continue;
       const roof = t.y + t.height;
       if (this.y > roof + 0.27) continue;
+      if (t.isBus && this.surfExitCd <= 0 && this.y >= roof - 0.52 && this.vy <= 2.5) {
+        this.surfVehicle = t;
+        this.y = roof + 0.08;
+        this.vy = 0;
+        this.grounded = true;
+        this.jumpCount = 0;
+        this.slideTimer = 0;
+        this.fastFall = false;
+        this.canRoofVault = true;
+        this.state.combo = Math.min(12, this.state.combo + 1);
+        this.voltage = Math.min(15, this.voltage + 2);
+        const pts = this.award('surf_colectivo', 'SURF COLECTIVO', 600);
+        this.popup('SURF COLECTIVO', pts, CalloutAccent.vault);
+        this.emit('roofVault', { py: this.y + 0.15 });
+        continue;
+      }
       if (this.y >= roof - 0.36 && this.vy <= 1.2 && this.canRoofVault && t.roofVaultCd <= 0) {
         this.y = roof + 0.11;
         this.vy = Math.max(this.vy, 10.2);
@@ -1330,12 +1468,101 @@ export class HeroSim {
         this.move = SimMove.vault;
         t.hoodCd = 1.05;
         t.nearMissCd = 3.2;
-        this.state.combo = Math.max(1, this.state.combo - 1);
-        this.speed = Math.max(20, this.speed * 0.85);
+        if (!this.state.hasShield) {
+          this.state.combo = Math.max(1, this.state.combo - 1);
+          this.speed = Math.max(20, this.speed * 0.85);
+          this.state.showCallout('REBOTE', { accent: CalloutAccent.danger });
+        } else {
+          this.state.hasShield = false;
+          this.invulnTimer = 1.2;
+          this.state.showCallout('¡ESCUDO PROTECTOR!', { bonus: 'REBOTE', accent: CalloutAccent.neonSlide });
+          this.emit('shieldBreak', { py: this.y + 0.5 });
+        }
         this.trauma = Math.max(this.trauma, 0.3);
-        this.state.showCallout('REBOTE', { accent: CalloutAccent.danger });
         this.emit('carDeflect', { py: this.y + 0.45, value: 1 });
         this._deflectUntil = this.elapsed + Math.max(this.hitStop, 0.036);
+      }
+    }
+  }
+
+  private checkLomadasAndBaches(): void {
+    if (this.activeRail >= 0 || this.activeWall >= 0 || this.activeTransfer >= 0 || this.surfVehicle) {
+      return;
+    }
+    const lo = Math.min(this.prevS, this.s) - 1.4;
+    const hi = Math.max(this.prevS, this.s) + 1.4;
+
+    for (let i = 0; i < this.lomadas.length; i++) {
+      if (this.lomadaCd[i] > 0) continue;
+      const l = this.lomadas[i];
+      const ls = Number(l.s);
+      if (ls < lo || ls > hi) continue;
+      const hw = Number(l.width ?? 3.4) * 0.5 + 0.45;
+      if (Math.abs(this.lateral - Number(l.lateral)) > hw) continue;
+      if (this.y > Number(l.y ?? 0) + 1.15) continue;
+
+      this.lomadaCd[i] = 1.5;
+      this.grounded = false;
+      this.vy = 13.8;
+      this.jumpCount = 1;
+      this.slideTimer = 0;
+      this.fastFall = false;
+      this.canRoofVault = true;
+      this.move = SimMove.vault;
+      this.flipStyle = 'corkscrew';
+      this.flipPhase = 0;
+      this.speed = clamp(this.speed + 2.8, 30, 58);
+      const pts = this.award('lomada', 'SALTO LOMADA', 450);
+      this.popup('SALTO LOMADA', pts, CalloutAccent.gold);
+      this.emit('lomada', { px: Number(l.x), py: Number(l.y) + 0.25, pz: Number(l.z) });
+    }
+
+    for (let i = 0; i < this.baches.length; i++) {
+      if (this.bacheCd[i] > 0) continue;
+      const b = this.baches[i];
+      const bs = Number(b.s);
+      if (bs < lo || bs > hi) continue;
+      const rad = Number(b.radius ?? 1.4) + 0.3;
+      if (Math.abs(this.lateral - Number(b.lateral)) > rad) continue;
+      if (!this.grounded || this.y > Number(b.y ?? 0) + 0.45) continue;
+      if (this.slideTimer > 0 || this.state.hasShield || this.state.terereTurboTimer > 0) continue;
+
+      this.bacheCd[i] = 2.0;
+      this.speed = Math.max(19.0, this.speed * 0.9);
+      this.trauma = Math.max(this.trauma, 0.16);
+      this.emit('waterSplash', { px: Number(b.x), py: Number(b.y) + 0.1, pz: Number(b.z) });
+    }
+  }
+
+  private checkCollectibles(): void {
+    const lo = Math.min(this.prevS, this.s) - 1.8;
+    const hi = Math.max(this.prevS, this.s) + 1.8;
+    const hy = this.y + 0.72;
+    for (let i = 0; i < this.collectibles.length; i++) {
+      if (this.collected[i]) continue;
+      const c = this.collectibles[i];
+      const cs = Number(c.s);
+      if (cs < lo || cs > hi) continue;
+      if (Math.abs(this.lateral - Number(c.lateral)) > 1.85) continue;
+      if (Math.abs(hy - Number(c.y)) > 2.2) continue;
+
+      this.collected[i] = true;
+      const kind = String(c.kind);
+      if (kind === 'chipa') {
+        this.state.chipas++;
+        this.award('chipa', 'CHIPA', 150);
+        this.emit('chipa', { px: Number(c.x), py: Number(c.y), pz: Number(c.z) });
+      } else if (kind === 'terere') {
+        this.state.terereCharge = Math.min(1, this.state.terereCharge + 0.38);
+        this.boostBonus = Math.min(6.5, this.boostBonus + 2.2);
+        const pts = this.award('terere', 'TERERÉ FRESCO', 350);
+        this.popup('TERERÉ +38%', pts, CalloutAccent.neonSlide);
+        this.emit('terere', { px: Number(c.x), py: Number(c.y), pz: Number(c.z) });
+      } else {
+        this.state.hasShield = true;
+        const pts = this.award('escudo', 'ESCUDO ÑANDUTÍ', 400);
+        this.popup('ESCUDO ÑANDUTÍ', pts, CalloutAccent.neon);
+        this.emit('escudo', { px: Number(c.x), py: Number(c.y), pz: Number(c.z) });
       }
     }
   }
@@ -1509,14 +1736,47 @@ export class HeroSim {
     this.state.combo = Math.min(12, this.state.combo + 1);
     this.trauma = Math.max(this.trauma, 0.3);
     if (e === 5) {
-      this.award('google_tower', 'Mercado Municipal N° 4', 1500);
+      this.award('google_tower', 'Oficina Arai · Google', 1500);
     }
     if (this.state.googleLettersLit.every((x) => x)) {
-      this.state.showCallout('¡MERCADO 4 ILUMINADO!', { accent: CalloutAccent.google });
+      this.state.showCallout('¡OFICINA ARAI ILUMINADA!', { accent: CalloutAccent.google });
     }
   }
 
   private checkComplete(): void {
+    if (this.state.gameMode === 'infinito' && this.s >= this.spline.length - 115) {
+      this.s = 120;
+      this.prevS = 120;
+      this.spline.sample(120, this.now);
+      this.x = this.now.x + this.now.rx * this.lateral;
+      this.z = this.now.z + this.now.rz * this.lateral;
+      this.y = this.now.y;
+      this.groundY = this.now.y;
+      this.yaw = this.now.yaw;
+      this.activeRail = -1;
+      this.pendingRail = -1;
+      this.activeWall = -1;
+      this.activeTransfer = -1;
+      this.finaleFlip = false;
+      this.surfVehicle = null;
+      this.ringHit.fill(false);
+      this.gateLit.fill(false);
+      this.portalDone.fill(false);
+      this.barrierDone.fill(false);
+      this.transferDone.fill(false);
+      this.collected.fill(false);
+      this.railsDone.clear();
+      this.wallsDone.clear();
+      this.state.lap++;
+      for (const t of this.taxis) {
+        t.speed = Math.min(26, t.speed * 1.06);
+      }
+      const pts = this.award('lap', `VUELTA ${this.state.lap}`, 2500);
+      this.popup(`VUELTA ${this.state.lap}`, pts, CalloutAccent.gold);
+      this.emit('lapComplete', { value: this.state.lap });
+      return;
+    }
+
     const d = Math.hypot(this.x - this.rooftop.x, this.z - this.rooftop.z);
     if (this.s >= this.spline.length - 1.5 || (this.finaleFlip && d <= 5.5)) {
       for (let e = 0; e < 6; e++) {
@@ -1537,13 +1797,14 @@ export class HeroSim {
       this.activeWall = -1;
       this.activeTransfer = -1;
       this.finaleFlip = false;
+      this.surfVehicle = null;
       this.flipPhase = 0;
       this.flipStyle = 'none';
       this.move = SimMove.finaleOrbit;
       this.yaw = Number((this.level.meta.googleTower as Record<string, any>).facingYaw);
       this.voltage = 15;
       this.trauma = Math.max(this.trauma, 0.36);
-      this.award('beacon', 'Meta Mercado 4', 1000);
+      this.award('beacon', 'Meta Oficina Arai', 1000);
       this.emit('routeComplete');
       this.state.enterFinale();
     }
@@ -1639,6 +1900,10 @@ export class HeroSim {
       (this.move === SimMove.stumble || this.move === SimMove.sprint || this.move === SimMove.vault)
     ) {
       this.state.move = ParkourMove.hoodBounce;
+      return;
+    }
+    if (this.surfVehicle) {
+      this.state.move = ParkourMove.surfColectivo;
       return;
     }
     switch (this.move) {

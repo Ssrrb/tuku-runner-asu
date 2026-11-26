@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three';
 import { DemoGradePipeline, probeSoftwareGl } from './game/demoGrade';
 import { OsmSourceMode } from './game/asuncionRoute';
+import { WEATHER_PRESETS } from './game/asuncionTheme';
 import { AppPhase, GameState, PhotoPreset } from './game/gameState';
 import { ShibuyaSceneController } from './game/shibuyaSceneController';
 import { SoundFx } from './game/soundFx';
@@ -108,6 +109,17 @@ export function App() {
 
     const pipeline = new DemoGradePipeline(renderer, controller.scene, camera, isSoftwareGl);
     pipelineRef.current = pipeline;
+    const initialWeather = WEATHER_PRESETS[state.weather];
+    pipeline.setGrading(initialWeather.exposure, initialWeather.bloomStrength);
+
+    const onContextLost = (ev: Event) => {
+      ev.preventDefault();
+    };
+    const onContextRestored = () => {
+      pipeline.resize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight);
+    };
+    canvas.addEventListener('webglcontextlost', onContextLost);
+    canvas.addEventListener('webglcontextrestored', onContextRestored);
 
     const ro = new ResizeObserver(() => {
       const nw = canvas.clientWidth || window.innerWidth;
@@ -276,6 +288,8 @@ export function App() {
     return () => {
       disposed = true;
       cancelAnimationFrame(rafId);
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
       ro.disconnect();
       pipeline.dispose();
       controller.dispose();
@@ -284,6 +298,11 @@ export function App() {
       rendererRef.current = null;
     };
   }, [controller, soundFx, state, demo, params]);
+
+  useEffect(() => {
+    const wp = WEATHER_PRESETS[state.weather];
+    pipelineRef.current?.setGrading(wp.exposure, wp.bloomStrength);
+  }, [state.weather]);
 
   // Keyboard controls matching game_screen.dart
   useEffect(() => {
@@ -325,6 +344,9 @@ export function App() {
       } else if (code === 'KeyS' || code === 'ArrowDown') {
         e.preventDefault();
         controller.slide();
+      } else if (code === 'KeyE' || code === 'ShiftLeft' || code === 'ShiftRight') {
+        e.preventDefault();
+        controller.activateTerereTurbo();
       } else if (code === 'Enter' && state.runEnded) {
         e.preventDefault();
         handlePlay();
@@ -420,6 +442,10 @@ export function App() {
           osmBuildingCount={state.osmBuildingCount}
           osmError={state.osmError}
           onSwitchOsm={handleSwitchOsm}
+          weather={state.weather}
+          gameMode={state.gameMode}
+          onChangeWeather={(w) => controller.setWeather(w)}
+          onChangeGameMode={(m) => controller.setGameMode(m)}
         />
       )}
 
@@ -437,6 +463,8 @@ export function App() {
           onTogglePhoto={handleTogglePhoto}
           onPlayAgain={handlePlay}
           onPhotoPreset={(p) => state.setPhotoPreset(p)}
+          onCycleWeather={() => controller.cycleWeather()}
+          onActivateTerere={() => controller.activateTerereTurbo()}
         />
       )}
 
